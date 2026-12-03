@@ -19,7 +19,7 @@ was built phase by phase is in [docs/phase-guide.md](docs/phase-guide.md).
 | Production URL | `https://api.zyangame.online` |
 | Hosting | Kamatera VPS (Ubuntu): nginx with HTTPS → uvicorn on `127.0.0.1:8000`; Postgres in Docker |
 | Player auth | None yet: the client sends its `player_id` with each request |
-| Admin auth | `X-Admin-Key` header (API) and username/password login (staff web pages) |
+| Admin auth | Staff site login (admin role) or `X-Admin-Key` header (API); username/password login for the staff web pages |
 
 ## How data flows
 
@@ -244,9 +244,10 @@ its slots:
 
 ---
 
-## Admin API (`X-Admin-Key` header)
+## Admin API (`/admin/...`)
 
-For setup tasks from Postman. The key is `ADMIN_API_KEY` in `.env`.
+For setup tasks. Access: a browser logged in to the staff site as **admin**, or the `X-Admin-Key` header
+(`ADMIN_API_KEY` in `.env`, for Postman/curl). Volunteers get `403`.
 
 | Method & path | Body | What it does |
 |---|---|---|
@@ -268,22 +269,46 @@ Zone rules:
 
 ## Staff web pages (`/staff`)
 
-Browser UI for reviewers and admins: `https://api.zyangame.online/staff`.
+Browser UI for volunteers and admins: `https://api.zyangame.online/staff`.
 
 | Page | Who | Purpose |
 |---|---|---|
 | `/staff/login` | all staff | username + password (accounts are created with `scripts/create_staff.py`) |
 | `/staff/queue` | all staff | Pending / Accepted / Rejected tabs, photo thumbnails, distance player↔card (red if > 50 m) |
 | `/staff/submissions/{id}` | all staff | Large photo, map with card and player positions, accessibility form (6 groups: movement, limb, vision, hearing, intellectual, kids; full/partial/no/unknown), Accept / Reject with reason. Keyboard: A accept, R reject, N skip |
-| "Send to doskaz" form | admin only | On accepted submissions: object name, address, category → sends the photo and a summary to doskaz |
+| "Send to doskaz" form | volunteers and admins | On accepted submissions: object name, address, category → sends the photo and a summary to doskaz |
 
-Roles: `admin` and `reviewer` (stored in the `staff` table, separate from players).
+Roles (stored in the `staff` table, separate from players):
+- **volunteer** (database value `reviewer`): reviews submissions and sends them to doskaz.
+- **admin**: everything above plus the admin API (and the "Game" section when it exists).
+
 Photos are only served to logged-in staff.
+
+### Security of the staff site
+
+- **Login rate limit:** 5 failed logins within 15 minutes lock that IP and that username for 15 minutes (in memory,
+  reset on restart). The page answers `429` and does not check the password while locked.
+- **CSRF:** every staff form has a hidden `csrf_token` tied to the session; a POST without it gets `403`.
+- **Headers:** Content-Security-Policy (scripts only from this site, unpkg for Leaflet, or inline blocks with a
+  per-request nonce), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, HSTS on the server.
+- **Session cookie:** signed, `HttpOnly`, `SameSite=Lax`, HTTPS-only on the server, 12-hour lifetime, renewed at login.
+- **Audit log:** table `staff_actions` records logins (also failed and blocked), logouts, accept, reject and
+  send-to-doskaz with the staff member, submission, IP and time.
+- **Passwords:** bcrypt hashes; `create_staff` requires at least 12 characters.
+- **API docs** (`/docs`, `/openapi.json`) are off on the server (`DOCS_ENABLED=false`).
+
+### Server hardening (done 2026-12-03)
+
+- Firewall (`ufw`): only ports 22, 80, 443 are open.
+- Postgres listens on `127.0.0.1:5432` only (`compose/compose.yml`); DataGrip connects through an SSH tunnel.
+- SSH: key login only (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`), `fail2ban` bans repeated failures.
+- nginx: only `api.zyangame.online` over HTTPS reaches the app (the plain-HTTP catch-all config was removed).
+- Daily database backup at 02:00 Almaty (`db-backup.timer` → `/usr/local/bin/backup-db.sh` → `/root/backups`, 14 days kept).
 
 ## Doskaz handoff
 
 - Automatic sending on submission is **off** (`DOSKAZ_HANDOFF_ENABLED=false`); submissions are stored with `handoff_status = held`.
-- An admin sends selected accepted submissions from the review page (`held`/`failed` → `sent`/`failed`).
+- A volunteer or admin sends selected accepted submissions from the review page (`held`/`failed` → `sent`/`failed`).
 - Doskaz auth is a manually copied `ACCESS_TOKEN` cookie value (`DOSKAZ_ACCESS_TOKEN`). It expires and must be refreshed by hand.
 
 ---
@@ -329,6 +354,7 @@ uvicorn app.main:app --reload
 | `SESSION_SECRET` | random string that signs the staff login cookie (`python -c "import secrets; print(secrets.token_hex(32))"`) |
 | `SESSION_HTTPS_ONLY` | `true` on the server (HTTPS), `false` locally |
 | `DOSKAZ_HANDOFF_ENABLED` | `false` (default): no automatic sending to doskaz |
+| `DOCS_ENABLED` | `true` (default) locally; `false` on the server hides `/docs` and `/openapi.json` |
 
 `.env.db` (only for `compose.yml`): `DB_USER`, `DB_PASSWORD`, `DB_NAME`.
 
@@ -363,12 +389,14 @@ Useful commands:
 | `journalctl -u memehunter -n 100` | last 100 log lines (`-f` to follow live) |
 | `systemctl restart memehunter` | restart after a code change |
 | `docker ps` | is the database container up |
+| `systemctl list-timers db-backup.timer` | when the next nightly backup runs; files are in `/root/backups` |
+| `fail2ban-client status sshd` | IPs currently banned for SSH attempts |
 
 ## Repository layout
 
 ```
 app/
-  main.py            app setup, routers, staff session cookie
+  main.py            app setup, routers, staff session cookie, security headers
   config.py          settings from .env
   database.py        async engine and sessions
   models.py          SQLAlchemy models (tables)
@@ -381,6 +409,7 @@ app/
   progression.py     XP, ranks and XP booster numbers
   streak.py          daily streak rules and streak freeze numbers
   spawning.py        claim timeout, card respawn, rarity chances (background job)
+  security.py        staff-site security: headers/CSP, CSRF, login rate limit, audit log
   handoff.py         sending a submission to doskaz
   doskaz_client.py   HTTP client for doskaz.kz
   timeutil.py        UTC storage / Almaty display helpers

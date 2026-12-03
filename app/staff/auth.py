@@ -14,6 +14,10 @@ def verify_password(password: str, password_hash: str) -> bool:
     return bcrypt.checkpw(password.encode(), password_hash.encode())
 
 
+# Role keys stored in the database -> names shown on the site. "reviewer" is the volunteer role.
+ROLE_LABELS = {"admin": "admin", "reviewer": "volunteer"}
+
+
 class LoginRequired(Exception):
     """Raised when a staff page is opened without a valid login; main.py turns it into a redirect."""
 

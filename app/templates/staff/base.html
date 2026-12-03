@@ -12,8 +12,11 @@
     <a class="brand" href="/staff">Meme Hunter <span>staff</span></a>
     {% if staff %}
     <div class="who">
-      <span>{{ staff.username }} · {{ staff.role }}</span>
-      <form method="post" action="/staff/logout"><button class="link">Log out</button></form>
+      <span>{{ staff.username }} · {{ role_label(staff.role) }}</span>
+      <form method="post" action="/staff/logout">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <button class="link">Log out</button>
+      </form>
     </div>
     {% endif %}
   </header>

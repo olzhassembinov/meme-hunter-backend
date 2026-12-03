@@ -34,6 +34,7 @@
     </div>
 
     <form class="card" method="post" action="/staff/submissions/{{ sub.id }}/review" id="review-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
       <h2>Accessibility</h2>
       <div class="access">
         {% for key, label in access_groups %}
@@ -71,6 +72,7 @@
 
     {% if can_send %}
     <form class="card" method="post" action="/staff/submissions/{{ sub.id }}/send-to-doskaz" id="doskaz-form">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
       <h2>Send to doskaz</h2>
       <label>Object name <input name="name" required placeholder="e.g. KBTU, main entrance"></label>
       <label>Address <input name="address" value="Алматы"></label>
@@ -85,7 +87,7 @@
 
 {% block scripts %}
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script>
+<script nonce="{{ request.state.csp_nonce }}">
   const player = [{{ sub.lat }}, {{ sub.lng }}];
   const cardPos = {{ '[' ~ card.lat ~ ', ' ~ card.lng ~ ']' if card else 'null' }};
   const map = L.map('map', { scrollWheelZoom: false });

@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import Card, Staff, Submission
 from ..handoff import send_to_doskaz
+from ..security import csrf_protect, log_action
 from ..timeutil import to_local, utcnow_naive
-from .auth import current_staff, require_role
+from .auth import current_staff
 from .routes import templates
 
 # Show every stored (UTC) time in Almaty time: {{ sub.created_at | local }}
@@ -130,14 +131,14 @@ async def review_page(
         "reject_reasons": REJECT_REASONS, "saved_access": sub.accessibility or {},
         "next_id": await next_pending_id(db, exclude_id=sub.id), "pending_left": pending_left,
         "photo_count": len(photo_paths(sub)),
-        "can_send": staff.role == "admin" and sub.review_status == "accepted"
+        "can_send": sub.review_status == "accepted"
                     and sub.handoff_status in ("held", "failed"),
         "default_category": DOSKAZ_DEFAULT_CATEGORY,
         "doskaz_result": request.query_params.get("doskaz"),
     })
 
 
-@router.post("/submissions/{submission_id}/review")
+@router.post("/submissions/{submission_id}/review", dependencies=[Depends(csrf_protect)])
 async def save_review(
     request: Request, submission_id: str,
     decision: str = Form(...), reject_reason: str | None = Form(None),
@@ -162,17 +163,19 @@ async def save_review(
     sub.reject_reason = reject_reason if decision == "reject" else None
     sub.reviewer_id = staff.id
     sub.reviewed_at = utcnow_naive()
+    log_action(db, request, decision, staff=staff, submission_id=sub.id,
+               details={"reject_reason": sub.reject_reason} if decision == "reject" else None)
     await db.commit()
 
     next_id = await next_pending_id(db)
     return RedirectResponse(f"/staff/submissions/{next_id}" if next_id else "/staff/queue", status_code=303)
 
 
-@router.post("/submissions/{submission_id}/send-to-doskaz")
+@router.post("/submissions/{submission_id}/send-to-doskaz", dependencies=[Depends(csrf_protect)])
 async def send_submission_to_doskaz(
-    submission_id: str,
+    request: Request, submission_id: str,
     name: str = Form(...), address: str = Form("Алматы"), category_id: int = Form(DOSKAZ_DEFAULT_CATEGORY),
-    staff: Staff = Depends(require_role("admin")), db: AsyncSession = Depends(get_db),
+    staff: Staff = Depends(current_staff), db: AsyncSession = Depends(get_db),
 ):
     sub = await db.get(Submission, submission_id)
     if sub is None:
@@ -190,6 +193,8 @@ async def send_submission_to_doskaz(
         point=[sub.lat, sub.lng],
         category_id=category_id,
     )
+    log_action(db, request, "send_to_doskaz", staff=staff, submission_id=sub.id,
+               details={"result": sub.handoff_status, "name": name.strip(), "category_id": category_id})
     await db.commit()
     return RedirectResponse(f"/staff/submissions/{sub.id}?doskaz={sub.handoff_status}", status_code=303)
 
@@ -210,6 +215,6 @@ async def photo(
 
 
 '''Reviewers see a short player number, never the player's name. Accepting or rejecting does not touch coins
-(the base reward was paid on submission) and sends nothing to doskaz: handoff_status stays "held" until an admin
-presses "Send to doskaz", which sends that one submission whatever DOSKAZ_HANDOFF_ENABLED says.
+(the base reward was paid on submission) and sends nothing to doskaz: handoff_status stays "held" until a volunteer
+or admin presses "Send to doskaz", which sends that one submission whatever DOSKAZ_HANDOFF_ENABLED says.
 Saving a decision opens the oldest pending submission next, so a reviewer can work through the queue without going back.'''

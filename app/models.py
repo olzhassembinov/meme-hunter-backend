@@ -110,6 +110,22 @@ class Staff(Base):
 so a player account can never gain review rights. Only a bcrypt hash of the password is stored.'''
 
 
+class StaffAction(Base):
+    __tablename__ = "staff_actions"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    staff_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("staff.id", ondelete="SET NULL"), nullable=True)
+    username: Mapped[str | None] = mapped_column(String, nullable=True)  # as typed, also for failed logins
+    action: Mapped[str] = mapped_column(String)  # login, login_failed, login_blocked, logout, accept, reject, send_to_doskaz
+    submission_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("submissions.id", ondelete="SET NULL"), nullable=True)
+    details: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    ip: Mapped[str | None] = mapped_column(String, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+
+'''Audit log of what staff did: who accepted, rejected or sent a submission, and every login attempt.
+Rows are only ever added. A deleted staff account or submission keeps its log rows (the link becomes empty).'''
+
+
 
 class Zone(Base):
     __tablename__ = "zones"
