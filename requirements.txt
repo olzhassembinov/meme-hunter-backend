@@ -28,3 +28,4 @@ itsdangerous==2.2.0
 geoalchemy2==0.21.0
 Pillow==13.0.0
 opencv-python-headless==4.12.0.88
+open-image-models[onnx]==0.6.0
