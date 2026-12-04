@@ -12,6 +12,7 @@ from ..handoff import send_to_doskaz
 from ..security import csrf_protect, log_action
 from ..timeutil import to_local, utcnow_naive
 from ..photo_flags import warnings as flag_warnings
+from ..photos import photo_paths
 from .auth import current_staff
 from .routes import templates
 
@@ -46,9 +47,6 @@ STATUSES = ("pending", "accepted", "rejected")
 DOSKAZ_DEFAULT_CATEGORY = 28  # the category used in the Phase 6 test; see /doskaz/categories for others
 
 
-def photo_paths(sub: Submission) -> list[str]:
-    """All photos of a submission. One for now; multi-photo submissions will extend this list."""
-    return [sub.photo_path] if sub.photo_path else []
 
 
 def access_summary(accessibility: dict | None) -> str:
@@ -77,6 +75,7 @@ def row_view(sub: Submission, card: Card | None) -> dict:
         "distance": round(dist) if dist is not None else None,
         "far": dist is not None and dist > FAR_METERS,
         "warnings": flag_warnings(sub.flags),
+        "photo_count": len(photo_paths(sub)),
     }
 
 
@@ -132,7 +131,6 @@ async def review_page(
         "access_groups": ACCESS_GROUPS, "access_values": ACCESS_VALUES,
         "reject_reasons": REJECT_REASONS, "saved_access": sub.accessibility or {},
         "next_id": await next_pending_id(db, exclude_id=sub.id), "pending_left": pending_left,
-        "photo_count": len(photo_paths(sub)),
         "can_send": sub.review_status == "accepted"
                     and sub.handoff_status in ("held", "failed") and bool(photo_paths(sub)),
         "default_category": DOSKAZ_DEFAULT_CATEGORY,

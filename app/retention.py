@@ -58,7 +58,12 @@ async def delete_expired_photos(db: AsyncSession, now: datetime | None = None) -
     now = now or utcnow_naive()
     subs = await expired_photos(db, now)
     for sub in subs:
-        delete_photo_file(sub.photo_path)  # a file that is already gone is fine: the row is still cleaned up
+        for photo in sub.photos:  # every photo of the hunt; a file already gone is fine, the row is still cleaned
+            if photo.path:
+                delete_photo_file(photo.path)
+                photo.path = None
+        if sub.photo_path:  # older rows written before submission_photos existed
+            delete_photo_file(sub.photo_path)
         sub.photo_path = None
         sub.photo_deleted_at = now
     await db.commit()

@@ -12,8 +12,8 @@
 <div class="card list">
   {% for r in rows %}
   <a class="row" href="/staff/submissions/{{ r.sub.id }}">
-    {% if r.sub.photo_path %}
-    <img class="thumb" src="/staff/photos/{{ r.sub.id }}" alt="" loading="lazy">
+    {% if r.photo_count %}
+    <span class="thumb-wrap"><img class="thumb" src="/staff/photos/{{ r.sub.id }}" alt="" loading="lazy">{% if r.photo_count > 1 %}<span class="thumb-more">+{{ r.photo_count - 1 }}<span class="visually-hidden"> more photo(s)</span></span>{% endif %}</span>
     {% else %}
     <div class="thumb thumb-empty" title="Photo deleted">no photo</div>
     {% endif %}

@@ -21,7 +21,10 @@
     </div>
     {% endif %}
     {% for i in range(photo_count) %}
-    <a href="/staff/photos/{{ sub.id }}?i={{ i }}" target="_blank" rel="noopener"><img src="/staff/photos/{{ sub.id }}?i={{ i }}" alt="Submitted photo {{ i + 1 }}"></a>
+    <figure class="shot">
+      <a href="/staff/photos/{{ sub.id }}?i={{ i }}" target="_blank" rel="noopener"><img src="/staff/photos/{{ sub.id }}?i={{ i }}" alt="Submitted photo {{ i + 1 }} of {{ photo_count }}"></a>
+      {% if photo_count > 1 %}<figcaption class="small muted">Photo {{ i + 1 }} of {{ photo_count }}</figcaption>{% endif %}
+    </figure>
     {% else %}
     {% if sub.photo_deleted_at %}
     <p class="muted">Photo deleted on {{ sub.photo_deleted_at | local('%d %b %Y') }} (retention policy). The rest of the submission is kept.</p>

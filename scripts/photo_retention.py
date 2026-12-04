@@ -22,9 +22,9 @@ async def main(dry_run: bool) -> None:
         for sub in subs:
             decided = sub.handoff_at if sub.handoff_status == "sent" else sub.reviewed_at
             print(f"  {sub.id}  {reason(sub):<15} decided {to_local(decided):%d %b %Y}")
-        print(f"{len(subs)} photo(s) past their retention period.")
+        print(f"{len(subs)} submission(s) with photos past their retention period.")
         if not dry_run and subs:
-            print(f"Deleted {await delete_expired_photos(db, now)} photo(s).")
+            print(f"Deleted the photos of {await delete_expired_photos(db, now)} submission(s).")
     await engine.dispose()
 
 

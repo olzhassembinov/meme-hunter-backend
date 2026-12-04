@@ -1,7 +1,7 @@
 # Status — Backend
 
 Last updated: 2026-12-04
-Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b540915` (deployed 2026-12-04) as the systemd service `memehunter`
+Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `509c966` (deployed 2026-12-04) as the systemd service `memehunter`
 
 ## Implemented and working
 
@@ -16,6 +16,7 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b5409
 - Admin API (admin login on the staff site or `X-Admin-Key`): create/list/deactivate zones, create cards, spots
 - Staff web pages (`/staff`): login (admin and volunteer roles), review queue, review screen with photo, map, distance and 6-group accessibility form, accept/reject with reason
 - Photo warning flags for staff (deployed 2026-12-04, v2: YOLOv9-tiny plate detector, thresholds in `.env`); faces, number plates, near a restricted zone; yellow box on the review page, ⚠ chip in the queue (migration 0011)
+- Year of birth and recorded consent (deployed 2026-12-04): `GET /privacy-notice`, consent version/time stored, `PATCH /players/{id}`, `POST /players/{id}/consent`; `REQUIRE_CONSENT_ON_REGISTER=false` on the server until the game sends consent
 - Photo data protection (deployed 2026-12-04): photos re-saved without metadata on upload; automatic deletion 14 d after rejection, 30 d after sending to doskaz, 90 d after acceptance (migration 0010); player-facing text `docs/privacy-notice.md`
 - Staff pages meet WCAG 2.2 AA (deployed 2026-12-04): axe-core 0 violations, Game map usable by keyboard
 - Staff site security (deployed 2026-12-04): login rate limit (5 failures / 15 min), CSRF tokens, security headers with CSP, `staff_actions` audit log with the real client IP, `/docs` off on the server, staff passwords at least 12 characters
@@ -23,7 +24,7 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b5409
 - Meme library (deployed 2026-12-04): admin page "Game → Memes", cards get a meme of their rarity, public `GET /memes` and `GET /memes/{id}/image`, `meme_id`/`meme_image_url` in nearby, claim and collection
 - Volunteer accounts: see Submissions only (no Game section) and may send accepted submissions to doskaz (checked on the server 2026-12-04)
 - Doskaz handoff: automatic sending switched off; volunteers and admins send selected accepted submissions with a button
-- Database migrations with Alembic (revisions 0001–0011 on the server)
+- Database migrations with Alembic (revisions 0001–0012 on the server)
 - HTTPS through nginx; the app listens on 127.0.0.1 only
 - Server hardened (2026-12-03): firewall (22/80/443 only), Postgres bound to localhost, SSH key-only + fail2ban, plain-HTTP nginx catch-all removed, system updates, nightly database backups (14 days)
 - The app runs as a systemd service and the database container restarts automatically; both come back after a server reboot (checked 2026-11-26)
@@ -31,13 +32,11 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b5409
 
 ## In progress
 
-- Branch `feature/birth-year` (tested locally, not deployed): `players.birth_year` (optional, 1900…this year, never
-  shown to others), proof of consent (`consent_version`, `consent_at`; migration 0012); `GET /privacy-notice`
-  serves `docs/privacy-notice.md`; registration requires the current `consent_version` (409 otherwise, switch
-  `REQUIRE_CONSENT_ON_REGISTER`); new `PATCH /players/{id}` (nickname, birth year) and `POST /players/{id}/consent`;
-  profile has `birth_year`, `consent_version`, `consent_required`
-- Next: deploy birth-year (with `REQUIRE_CONSENT_ON_REGISTER=false` until the game build sends consent), then
-  multi-photo submissions, the priority formula and hunting areas
+- Branch `feature/multi-photo` (tested locally, not deployed): 1–3 photos per submission (`photos` field, old
+  `photo` still accepted); table `submission_photos` (migration 0013, existing photos become photo 1); review page
+  shows all photos, queue shows "+N"; warning flags per photo; retention deletes all files; doskaz gets all photos;
+  nginx `client_max_body_size` to be raised to 30m
+- Next: deploy multi-photo, then the priority formula and hunting areas
 
 ## Known gaps / not implemented yet
 
@@ -47,7 +46,6 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b5409
 - **No player authentication**: anyone who knows a `player_id` can act as that player
 - Only the light priority rule exists (photo count per spot); the full priority formula and hunting areas are not implemented
 - **`/cards/nearby` has no radius**: it returns every active card in the play area
-- **One photo per submission** (multi-photo planned)
 - Coins can only be spent on the XP booster and streak freezes (no shop)
 - No stats page; no automatic doskaz review-status feedback
 - Doskaz token is copied by hand and expires
@@ -59,13 +57,14 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b5409
 
 ## Recent changes
 
-1. `b540915` Neural number-plate detector, tunable flag thresholds, deployed
-2. `c4535b9` Photo warning flags for staff (faces, plates, restricted zones), deployed
-3. `ec4cbec` Accessibility fixes (WCAG 2.2 AA) for the staff pages, deployed
-4. `da512d4` Photo metadata stripping, photo retention, privacy notice, deployed
-5. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
-6. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
-7. `2f13ba8` Daily streak and streak freeze
-8. `f0ae866` Spots, 30-minute claim timeout and card respawn
-9. `b5ad768` XP, ranks, XP booster, leaderboard and collection
+1. `509c966` Year of birth and recorded consent to the privacy notice, deployed
+2. `b540915` Neural number-plate detector, tunable flag thresholds, deployed
+3. `c4535b9` Photo warning flags for staff (faces, plates, restricted zones), deployed
+4. `ec4cbec` Accessibility fixes (WCAG 2.2 AA) for the staff pages, deployed
+5. `da512d4` Photo metadata stripping, photo retention, privacy notice, deployed
+6. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
+7. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
+8. `2f13ba8` Daily streak and streak freeze
+9. `f0ae866` Spots, 30-minute claim timeout and card respawn
+10. `b5ad768` XP, ranks, XP booster, leaderboard and collection
 10. `8d2c98d` README rewritten as API/ops reference; STATUS.md added

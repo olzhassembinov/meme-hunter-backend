@@ -9,8 +9,10 @@ Three checks, run in the background after an upload (and hourly for anything mis
 
 A flag never rejects anything by itself: it is a hint for the volunteer, who decides.
 The result is stored in submissions.flags, e.g.
-  {"version": 2, "faces": 1, "plates": 0, "near_restricted": {"zone": "Military unit", "meters": 120}}
-"faces"/"plates" are null when that check could not run (model file missing or photo already deleted).
+  {"version": 3, "faces": 1, "plates": 0, "near_restricted": {"zone": "Military unit", "meters": 120},
+   "photos": [{"position": 1, "faces": 0, "plates": 0}, {"position": 2, "faces": 1, "plates": 0}]}
+"faces"/"plates" at the top are totals over all photos of the hunt; "photos" has the count per photo.
+They are null when that check could not run (model file missing or photo already deleted).
 Both model files live in storage/models/ (not in git); README "Photo privacy and retention" has the download commands.
 """
 import asyncio
@@ -29,7 +31,7 @@ from .zones import point
 
 log = logging.getLogger("photo_flags")
 
-FLAGS_VERSION = 2
+FLAGS_VERSION = 3
 MODEL_DIR = Path("storage/models")
 FACE_MODEL = MODEL_DIR / "face_detection_yunet_2023mar.onnx"
 FACE_MODEL_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
@@ -147,10 +149,22 @@ async def nearest_restricted(db: AsyncSession, lat: float, lng: float) -> dict |
     return {"zone": row.name, "meters": round(row.meters)} if row else None
 
 
+def _total(values: list[int | None]) -> int | None:
+    known = [v for v in values if v is not None]
+    return sum(known) if known else None
+
+
 async def flag_submission(db: AsyncSession, sub: Submission) -> dict:
-    image = await asyncio.to_thread(check_image, sub.photo_path)
-    flags = {"version": FLAGS_VERSION, **image,
-             "near_restricted": await nearest_restricted(db, sub.lat, sub.lng)}
+    per_photo = []
+    for photo in sub.photos:
+        if photo.path:
+            result = await asyncio.to_thread(check_image, photo.path)
+            per_photo.append({"position": photo.position, **result})
+    flags = {"version": FLAGS_VERSION,
+             "faces": _total([p["faces"] for p in per_photo]),
+             "plates": _total([p["plates"] for p in per_photo]),
+             "near_restricted": await nearest_restricted(db, sub.lat, sub.lng),
+             "photos": per_photo}
     sub.flags = flags
     return flags
 
@@ -187,10 +201,19 @@ def warnings(flags: dict | None) -> list[str]:
     if not flags:
         return []
     out = []
-    if flags.get("faces"):
-        out.append(f"{flags['faces']} face(s) detected")
-    if flags.get("plates"):
-        out.append(f"{flags['plates']} possible number plate(s)")
+    photos = flags.get("photos") or []
+    if len(photos) > 1:  # say which photo of the hunt has the problem
+        for p in photos:
+            found = [f"{p['faces']} face(s)" if p.get("faces") else "",
+                     f"{p['plates']} possible number plate(s)" if p.get("plates") else ""]
+            found = [f for f in found if f]
+            if found:
+                out.append(f"photo {p['position']}: " + ", ".join(found))
+    else:
+        if flags.get("faces"):
+            out.append(f"{flags['faces']} face(s) detected")
+        if flags.get("plates"):
+            out.append(f"{flags['plates']} possible number plate(s)")
     near = flags.get("near_restricted")
     if near:
         where = "inside" if near["meters"] == 0 else f"{near['meters']} m from"

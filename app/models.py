@@ -1,9 +1,9 @@
 import uuid
 from datetime import date, datetime
 from sqlalchemy import String, Integer, DateTime, Date, Boolean, func
-from sqlalchemy import Float, ForeignKey, Computed
+from sqlalchemy import Float, ForeignKey, Computed, UniqueConstraint
 from geoalchemy2 import Geometry
-from sqlalchemy.orm import Mapped, mapped_column, DeclarativeBase
+from sqlalchemy.orm import Mapped, mapped_column, relationship, DeclarativeBase
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 
 
@@ -90,6 +90,22 @@ class Submission(Base):
     photo_deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     # Yellow warning flags for staff (app/photo_flags.py); null = not checked yet
     flags: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
+    # All photos of this hunt (1-3), in the order the player took them. photo_path above mirrors photo 1 for
+    # older code paths; app/photos.photo_paths(sub) is the list to use.
+    photos: Mapped[list["SubmissionPhoto"]] = relationship(
+        back_populates="submission", order_by="SubmissionPhoto.position", lazy="selectin",
+        cascade="all, delete-orphan")
+
+
+class SubmissionPhoto(Base):
+    __tablename__ = "submission_photos"
+    __table_args__ = (UniqueConstraint("submission_id", "position", name="uq_submission_photos_position"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID, primary_key=True, default=uuid.uuid4)
+    submission_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("submissions.id", ondelete="CASCADE"), index=True)
+    position: Mapped[int] = mapped_column(Integer)  # 1, 2, 3
+    path: Mapped[str | None] = mapped_column(String, nullable=True)  # null once deleted by the retention job
+    submission: Mapped["Submission"] = relationship(back_populates="photos")
 
 
 class PendingBonus(Base):

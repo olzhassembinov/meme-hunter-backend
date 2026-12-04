@@ -1,14 +1,14 @@
 from fastapi import APIRouter, BackgroundTasks, UploadFile, File, Form, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
-from ..models import Submission, PendingBonus, Card, Player
+from ..models import Submission, SubmissionPhoto, PendingBonus, Card, Player
 from ..handoff import send_to_doskaz
 from ..timeutil import local_today, utcnow_naive
 from ..config import settings
 from ..progression import active_multiplier, card_xp
 from ..spawning import RESPAWN_DELAY
 from ..streak import apply_submission
-from ..photos import process_photo, save_photo
+from ..photos import MAX_PHOTOS, process_photo, save_photo
 from ..photo_flags import flag_submission_by_id
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
@@ -21,23 +21,31 @@ async def create_submission(
     card_id: str = Form(...),
     lat: float = Form(...),
     lng: float = Form(...),
-    photo: UploadFile = File(...),
+    photos: list[UploadFile] | None = File(None),  # 1-3 photos of the same object
+    photo: UploadFile | None = File(None),          # older game builds send a single "photo"
     db: AsyncSession = Depends(get_db),
 ):
     card = await db.get(Card, card_id)
     if card is None or card.status != "claimed" or str(card.claimed_by_player_id) != player_id:
         raise HTTPException(status_code=400, detail="Card must be claimed by this player first")
 
-    # Re-save the photo as a clean JPEG: no GPS, phone model or capture time leaves the player's phone with it.
-    try:
-        jpeg = process_photo(await photo.read())
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=f"Photo rejected: {e}")
-    filepath = save_photo(jpeg)
+    uploads = (photos or []) + ([photo] if photo else [])
+    if not 1 <= len(uploads) <= MAX_PHOTOS:
+        raise HTTPException(status_code=400, detail=f"Send between 1 and {MAX_PHOTOS} photos")
+    # Re-save every photo as a clean JPEG: no GPS, phone model or capture time leaves the player's phone with it.
+    # All are checked before anything is stored, so one bad file rejects the whole submission.
+    jpegs = []
+    for number, upload in enumerate(uploads, start=1):
+        try:
+            jpegs.append(process_photo(await upload.read()))
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=f"Photo {number} rejected: {e}")
+    filepaths = [save_photo(jpeg) for jpeg in jpegs]
 
     submission = Submission(
-        player_id=player_id, card_id=card_id, lat=lat, lng=lng, photo_path=filepath,
+        player_id=player_id, card_id=card_id, lat=lat, lng=lng, photo_path=filepaths[0],
         created_at=utcnow_naive(),
+        photos=[SubmissionPhoto(position=i, path=p) for i, p in enumerate(filepaths, start=1)],
     )
     card.status = "submitted"
     if card.spot_id:  # cards around a spot come back after a while (see app/spawning.py)
@@ -58,7 +66,7 @@ async def create_submission(
     # --- Phase 6: hand off to doskaz (only when the switch is on) ---
     if settings.doskaz_handoff_enabled:
         submission.handoff_status, _ = await send_to_doskaz(
-            photo_paths=[filepath],
+            photo_paths=filepaths,
             name=f"TEST Meme Hunter {submission.id}",
             description="Test submission from the Meme Hunter game backend",
             address="Алматы",
