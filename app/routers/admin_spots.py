@@ -1,11 +1,11 @@
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..admin_auth import require_admin
+from ..admin_auth import log_admin, require_admin
 from ..database import get_db
 from ..models import Card, Spot, Submission
 from ..spawning import spot_need
@@ -23,7 +23,7 @@ class SpotCreate(BaseModel):
 
 
 @router.post("/spots")
-async def create_spot(data: SpotCreate, db: AsyncSession = Depends(get_db)):
+async def create_spot(data: SpotCreate, request: Request, db: AsyncSession = Depends(get_db)):
     if (await db.execute(select(not_allowed(point(data.lat, data.lng))))).scalar():
         raise HTTPException(status_code=409, detail="Point is inside a blocked zone or outside the play area")
     spot = Spot(id=uuid.uuid4(), name=data.name, lat=data.lat, lng=data.lng, is_active=True)
@@ -36,6 +36,8 @@ async def create_spot(data: SpotCreate, db: AsyncSession = Depends(get_db)):
         .values(spot_id=spot.id)
         .execution_options(synchronize_session=False)
     )
+    log_admin(db, request, "spot_create", {"spot_id": str(spot.id), "name": spot.name,
+                                           "lat": spot.lat, "lng": spot.lng, "cards_linked": linked.rowcount})
     await db.commit()
     return {"id": spot.id, "name": spot.name, "lat": spot.lat, "lng": spot.lng, "cards_linked": linked.rowcount}
 
@@ -71,11 +73,12 @@ async def list_spots(db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/spots/{spot_id}/deactivate")
-async def deactivate_spot(spot_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+async def deactivate_spot(spot_id: uuid.UUID, request: Request, db: AsyncSession = Depends(get_db)):
     spot = await db.get(Spot, spot_id)
     if spot is None:
         raise HTTPException(status_code=404, detail="Spot not found")
     spot.is_active = False  # caught cards here stop respawning; cards already on the map stay
+    log_admin(db, request, "spot_deactivate", {"spot_id": str(spot.id), "name": spot.name})
     await db.commit()
     return {"id": spot.id, "is_active": False}
 

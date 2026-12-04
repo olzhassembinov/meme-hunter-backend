@@ -3,6 +3,7 @@
 {% block content %}
 <form class="card login" method="post" action="/staff/login">
   <h1>Log in</h1>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
   {% if error %}<p class="error">{{ error }}</p>{% endif %}
   <label>Username <input name="username" value="{{ username or '' }}" autocomplete="username" required autofocus></label>
   <label>Password <input name="password" type="password" autocomplete="current-password" required></label>

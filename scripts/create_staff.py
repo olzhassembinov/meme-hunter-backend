@@ -1,4 +1,4 @@
-"""Create a staff account (admin or reviewer) from the terminal.
+"""Create a staff account (admin, or reviewer = volunteer) from the terminal.
 
 Usage, from the backend folder with the virtualenv active:
     python -m scripts.create_staff <username> <admin|reviewer>
@@ -33,8 +33,8 @@ if __name__ == "__main__":
         sys.exit("Usage: python -m scripts.create_staff <username> <admin|reviewer>")
     username, role = sys.argv[1].strip(), sys.argv[2]
     password = getpass.getpass("Password: ")
-    if len(password) < 8:
-        sys.exit("Use at least 8 characters.")
+    if len(password) < 12:
+        sys.exit("Use at least 12 characters.")
     if password != getpass.getpass("Repeat password: "):
         sys.exit("Passwords do not match.")
     asyncio.run(main(username, role, password))

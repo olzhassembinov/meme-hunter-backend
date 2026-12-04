@@ -75,3 +75,63 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
 .notice { padding: 14px 18px; }
 .notice.ok { border-color: var(--success); color: var(--success); }
 .notice.bad { border-color: var(--danger); color: var(--danger); }
+
+/* Header navigation */
+.topbar { gap: 24px; }
+.mainnav { display: flex; gap: 4px; margin-right: auto; }
+.mainnav a { padding: 6px 12px; border-radius: 8px; color: var(--muted); text-decoration: none; }
+.mainnav a[aria-current="page"] { background: var(--bg); color: var(--text); }
+.mainnav a:hover { color: var(--text); }
+
+/* Game map page */
+.game { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 900px) { .game { grid-template-columns: 1fr; } }
+#game-map { height: 70vh; min-height: 420px; padding: 0; overflow: hidden; }
+#game-map.picking { cursor: crosshair; }
+#game-map.picking .leaflet-interactive { pointer-events: none; } /* clicks go to the map while adding */
+.modes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.modes button { flex: 1; padding: 8px 10px; font-size: 14px; }
+.modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.tool { display: flex; flex-direction: column; gap: 10px; margin: 0; }
+.tool[hidden] { display: none; }
+.tool p { margin: 0; }
+.status { margin: 12px 0 0; font-size: 14px; min-height: 1.5em; }
+.status.ok { color: var(--success); }
+.status.bad { color: var(--danger); }
+.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 14px; }
+.legend li { display: flex; align-items: center; gap: 8px; }
+.sw { width: 18px; height: 12px; border-radius: 3px; border: 2px solid; display: inline-block; }
+.zone-play_area { border-color: #1f7a4d; border-style: dashed; }
+.zone-restricted { border-color: #b3261e; background: rgba(179, 38, 30, .25); }
+.zone-dangerous { border-color: #d9822b; background: rgba(217, 130, 43, .25); }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.spot { width: 16px; height: 16px; border: 3px solid var(--text); background: #fff; }
+.r-common { background: #8a8a85; } .r-rare { background: #2f6fd3; }
+.r-epic { background: #8e3fd0; } .r-legendary { background: #e08a00; }
+.lists { display: grid; gap: 16px; margin-top: 16px; }
+.list-card { overflow-x: auto; }
+.list-card table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.list-card th { text-align: left; color: var(--muted); font-weight: 500; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.list-card td { padding: 6px 8px; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+.list-card tr:last-child td { border-bottom: 0; }
+.small-btn { padding: 4px 10px; font-size: 13px; }
+.danger-text { color: var(--danger); }
+.popup { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
+.leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--text); }
+
+/* Meme library */
+.memes-top { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; margin-bottom: 16px; }
+@media (max-width: 900px) { .memes-top { grid-template-columns: 1fr; } }
+.meme-new { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.meme-new p, .meme-stats p { margin: 0 0 10px; }
+.meme-stats form { margin: 0; }
+.meme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.meme { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.meme img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--bg); border-radius: 8px; }
+.meme h3 { font-size: 16px; margin: 4px 0 0; }
+.meme p { margin: 0; }
+.meme.off { opacity: .6; }
+.meme details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+.meme details form { margin-top: 10px; }
+.meme form { margin: 0; }
+button:disabled { opacity: .5; cursor: not-allowed; }

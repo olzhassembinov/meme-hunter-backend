@@ -1,0 +1,95 @@
+{% extends "staff/base.html" %}
+{% block title %}Game · Meme Hunter staff{% endblock %}
+{% block head %}
+<meta name="csrf-token" content="{{ csrf_token(request) }}">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+{% endblock %}
+{% block content %}
+{% include "staff/game_tabs.html" %}
+<h1>Game map</h1>
+<div class="game">
+  <div id="game-map" class="card" role="application" aria-label="Map of zones, spots and cards"></div>
+
+  <aside class="side">
+    <section class="card" aria-labelledby="tools-h">
+      <h2 id="tools-h">Add to the map</h2>
+      <div class="modes" role="group" aria-label="Mode">
+        <button type="button" data-mode="zone">Draw zone</button>
+        <button type="button" data-mode="spot">Place spot</button>
+        <button type="button" data-mode="card">Place card</button>
+      </div>
+
+      <form id="zone-form" class="tool" hidden>
+        <p class="small muted">Click the map to add corners (at least 3). Then save.</p>
+        <label>Name <input name="name" required maxlength="80"></label>
+        <label>Kind
+          <select name="kind">
+            {% for k in zone_kinds %}<option value="{{ k }}">{{ k.replace('_', ' ') }}</option>{% endfor %}
+          </select>
+        </label>
+        <p class="small" id="zone-points">0 corners</p>
+        <div class="actions">
+          <button type="button" id="zone-undo">Undo corner</button>
+          <button type="submit" class="primary">Save zone</button>
+        </div>
+        <button type="button" class="link cancel">Cancel</button>
+      </form>
+
+      <form id="spot-form" class="tool" hidden>
+        <p class="small muted">Click the map where the spot is. Cards within 15 m become its slots.</p>
+        <label>Name <input name="name" required maxlength="80"></label>
+        <p class="small point-label">No point chosen</p>
+        <div class="actions"><button type="submit" class="primary">Save spot</button></div>
+        <button type="button" class="link cancel">Cancel</button>
+      </form>
+
+      <form id="card-form" class="tool" hidden>
+        <p class="small muted">Click the map where the card should be. Near a spot (15 m) it becomes that spot's slot.</p>
+        <label>Rarity
+          <select name="rarity">
+            {% for r in rarities %}<option value="{{ r }}">{{ r }} · {{ coins[r] }} coins</option>{% endfor %}
+          </select>
+        </label>
+        <p class="small point-label">No point chosen</p>
+        <div class="actions"><button type="submit" class="primary">Save card</button></div>
+        <button type="button" class="link cancel">Cancel</button>
+      </form>
+
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+    </section>
+
+    <section class="card" aria-labelledby="legend-h">
+      <h2 id="legend-h">Legend</h2>
+      <ul class="legend">
+        <li><span class="sw zone-play_area"></span>Play area</li>
+        <li><span class="sw zone-restricted"></span>Restricted zone</li>
+        <li><span class="sw zone-dangerous"></span>Dangerous zone</li>
+        <li><span class="dot spot"></span>Spot</li>
+        {% for r in rarities %}<li><span class="dot r-{{ r }}"></span>{{ r }} card</li>{% endfor %}
+        <li class="small muted">Faded card = claimed by a player</li>
+      </ul>
+    </section>
+  </aside>
+</div>
+
+<div class="lists">
+  <section class="card list-card" aria-labelledby="zones-h">
+    <h2 id="zones-h">Zones <span class="count" id="zones-count"></span></h2>
+    <table><thead><tr><th>Name</th><th>Kind</th><th></th></tr></thead><tbody id="zones-body"></tbody></table>
+  </section>
+  <section class="card list-card" aria-labelledby="spots-h">
+    <h2 id="spots-h">Spots <span class="count" id="spots-count"></span></h2>
+    <table><thead><tr><th>Name</th><th>Photos</th><th>Need</th><th>Cards (active / claimed / respawning)</th><th></th></tr></thead>
+      <tbody id="spots-body"></tbody></table>
+  </section>
+  <section class="card list-card" aria-labelledby="cards-h">
+    <h2 id="cards-h">Cards on the map <span class="count" id="cards-count"></span></h2>
+    <table><thead><tr><th>Rarity</th><th>Status</th><th>Spot</th><th>Position</th><th></th></tr></thead>
+      <tbody id="cards-body"></tbody></table>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/staff/static/game.js"></script>
+{% endblock %}

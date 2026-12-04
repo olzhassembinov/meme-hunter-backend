@@ -3,7 +3,8 @@ from fastapi import APIRouter, Depends, Form, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
-from ..models import Card
+from ..models import Card, Meme
+from ..memes import image_url
 from ..zones import not_allowed
 from ..spawning import CLAIM_TIMEOUT
 
@@ -13,13 +14,15 @@ router = APIRouter(prefix="/cards", tags=["cards"])
 @router.get("/nearby")
 async def nearby_cards(lat: float, lng: float, db: AsyncSession = Depends(get_db)):
     result = await db.execute(
-        select(Card).where(Card.status == "active", ~not_allowed(Card.location))  # never in a safety zone or outside the play area
+        select(Card, Meme).join(Meme, Meme.id == Card.meme_id, isouter=True)
+        .where(Card.status == "active", ~not_allowed(Card.location))  # never in a safety zone or outside the play area
     )
     # Approximate position only (3 decimals ~ 100 m): the exact place is revealed by /claim.
     return [
         {"id": c.id, "rarity": c.rarity,
-         "approx_lat": round(c.lat, 3), "approx_lng": round(c.lng, 3)}
-        for c in result.scalars().all()
+         "approx_lat": round(c.lat, 3), "approx_lng": round(c.lng, 3),
+         "meme_id": c.meme_id, "meme_image_url": image_url(m)}
+        for c, m in result.all()
     ]
 
 
@@ -37,8 +40,10 @@ async def claim_card(card_id: str, player_id: str = Form(...), db: AsyncSession 
     await db.commit()
 
     expires_at = card.claimed_at + CLAIM_TIMEOUT  # after this the card is released for everyone
+    meme = await db.get(Meme, card.meme_id) if card.meme_id else None
     return {"card_id": card.id, "lat": card.lat, "lng": card.lng, "rarity": card.rarity,
-            "expires_at": expires_at.isoformat() + "Z"}
+            "expires_at": expires_at.isoformat() + "Z",
+            "meme_id": card.meme_id, "meme_image_url": image_url(meme)}
 
 '''nearby_cards is unchanged from before: lat/lng are accepted but not used to filter yet — every active card comes back, proving the response shape before real distance filtering exists. 
 claim_card is the new piece this revision calls for: this is the exact moment the backend hands over a card's real lat/lng to the client — not before, and this response is where that data exists. 
