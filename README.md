@@ -246,15 +246,19 @@ its slots:
 
 ## Admin API (`/admin/...`)
 
-For setup tasks. Access: a browser logged in to the staff site as **admin**, or the `X-Admin-Key` header
-(`ADMIN_API_KEY` in `.env`, for Postman/curl). Volunteers get `403`.
+Used by the staff "Game" page and for setup tasks. Access: a browser logged in to the staff site as **admin**
+(changing requests must also send the session's CSRF token in `X-CSRF-Token`; the Game page does this), or the
+`X-Admin-Key` header (`ADMIN_API_KEY` in `.env`, for Postman/curl). Volunteers get `403`.
+Every change is written to the `staff_actions` audit log (`api-key` as the user when the key was used).
 
 | Method & path | Body | What it does |
 |---|---|---|
 | `POST /admin/zones` | `{"name", "kind", "geojson"}` | Create zone(s). `kind`: `play_area`, `restricted` or `dangerous`. `geojson`: a Polygon/MultiPolygon, Feature or FeatureCollection (output of geojson.io works as is). Returns created zones and `cards_deactivated` |
 | `GET /admin/zones` | – | Active zones with geometry (`?include_inactive=true` for all) |
 | `POST /admin/zones/{id}/deactivate` | – | Turn a zone off (deactivated cards are not restored) |
-| `POST /admin/cards` | `{"lat", "lng", "rarity"?, "base_reward"?, "bonus_reward"?}` | Create a card. `409` if inside a blocked zone or outside the play area |
+| `POST /admin/cards` | `{"lat", "lng", "rarity"?, "base_reward"?, "bonus_reward"?}` | Create a card. `rarity`: common/rare/epic/legendary; `base_reward` defaults to that rarity's coins (10/20/40/80). Within 15 m of an active spot the card becomes its slot. `409` if inside a blocked zone or outside the play area |
+| `GET /admin/cards` | – | Cards on the map (active and claimed; `?include_inactive=true` for all) with rarity, status, coins, `spot_id` |
+| `POST /admin/cards/{id}/deactivate` | – | Remove an active or claimed card from the map (`409` otherwise) |
 | `POST /admin/spots` | `{"name", "lat", "lng"}` | Create a spot. Existing cards within 15 m without a spot become its slots (`cards_linked`). `409` if the point is not allowed |
 | `GET /admin/spots` | – | Spots with `photos`, `need`, `cards_active`, `cards_claimed`, `cards_respawning` |
 | `POST /admin/spots/{id}/deactivate` | – | Stop respawning at this spot (cards already on the map stay) |
@@ -276,11 +280,12 @@ Browser UI for volunteers and admins: `https://api.zyangame.online/staff`.
 | `/staff/login` | all staff | username + password (accounts are created with `scripts/create_staff.py`) |
 | `/staff/queue` | all staff | Pending / Accepted / Rejected tabs, photo thumbnails, distance player↔card (red if > 50 m) |
 | `/staff/submissions/{id}` | all staff | Large photo, map with card and player positions, accessibility form (6 groups: movement, limb, vision, hearing, intellectual, kids; full/partial/no/unknown), Accept / Reject with reason. Keyboard: A accept, R reject, N skip |
+| `/staff/game` | admin only | Map of zones, spots and cards. Draw a zone (click corners, choose kind), place a spot or a card by clicking the map, turn any of them off from its popup or from the lists under the map. Clicks on existing shapes are ignored while adding. Esc cancels |
 | "Send to doskaz" form | volunteers and admins | On accepted submissions: object name, address, category → sends the photo and a summary to doskaz |
 
 Roles (stored in the `staff` table, separate from players):
 - **volunteer** (database value `reviewer`): reviews submissions and sends them to doskaz.
-- **admin**: everything above plus the admin API (and the "Game" section when it exists).
+- **admin**: everything above plus the "Game" section (`/staff/game`) and the admin API.
 
 Photos are only served to logged-in staff.
 
@@ -402,9 +407,9 @@ app/
   models.py          SQLAlchemy models (tables)
   schemas.py         request/response models for players
   routers/           game API (players, cards, submissions, leaderboard) and admin API (admin, admin_zones, admin_spots), doskaz debug route
-  staff/             staff web pages: login, review queue, review screen, doskaz sending
+  staff/             staff web pages: login, review queue, review screen, doskaz sending, game map
   templates/staff/   HTML templates for the staff pages
-  static/            CSS for the staff pages
+  static/            CSS for the staff pages, game.js (the Game map page)
   zones.py           zone rules (play area, blocked zones)
   progression.py     XP, ranks and XP booster numbers
   streak.py          daily streak rules and streak freeze numbers

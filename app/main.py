@@ -7,7 +7,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
 from .config import settings
 from .routers import players, doskaz, cards, submissions, admin, admin_zones, leaderboard
-from .staff import routes as staff_routes, review as staff_review
+from .staff import routes as staff_routes, review as staff_review, game as staff_game
 from .staff.auth import LoginRequired
 from .spawning import jobs_loop
 from .routers import admin_spots
@@ -44,6 +44,7 @@ app.add_middleware(SecurityHeadersMiddleware)  # added last = runs first, wraps 
 app.mount("/staff/static", StaticFiles(directory=Path(__file__).parent / "static"), name="staff_static")
 app.include_router(staff_routes.router)
 app.include_router(staff_review.router)
+app.include_router(staff_game.router)
 
 
 @app.exception_handler(LoginRequired)

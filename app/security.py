@@ -35,7 +35,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
                 "default-src 'self'",
                 f"script-src 'self' {CDN} 'nonce-{nonce}'",
                 f"style-src 'self' {CDN} 'unsafe-inline'",  # Leaflet sets inline styles on map tiles
-                f"img-src 'self' data: {TILE_HOSTS}",
+                f"img-src 'self' data: {CDN} {TILE_HOSTS}",
                 "connect-src 'self'",
                 "font-src 'self'",
                 "object-src 'none'",

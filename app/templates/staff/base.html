@@ -11,6 +11,10 @@
   <header class="topbar">
     <a class="brand" href="/staff">Meme Hunter <span>staff</span></a>
     {% if staff %}
+    <nav class="mainnav" aria-label="Sections">
+      <a href="/staff/queue" {% if section != 'game' %}aria-current="page"{% endif %}>Submissions</a>
+      {% if staff.role == 'admin' %}<a href="/staff/game" {% if section == 'game' %}aria-current="page"{% endif %}>Game</a>{% endif %}
+    </nav>
     <div class="who">
       <span>{{ staff.username }} · {{ role_label(staff.role) }}</span>
       <form method="post" action="/staff/logout">
