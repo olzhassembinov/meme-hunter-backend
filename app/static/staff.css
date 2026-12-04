@@ -118,3 +118,20 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
 .danger-text { color: var(--danger); }
 .popup { display: flex; flex-direction: column; gap: 6px; min-width: 180px; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--surface); color: var(--text); }
+
+/* Meme library */
+.memes-top { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; align-items: start; margin-bottom: 16px; }
+@media (max-width: 900px) { .memes-top { grid-template-columns: 1fr; } }
+.meme-new { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.meme-new p, .meme-stats p { margin: 0 0 10px; }
+.meme-stats form { margin: 0; }
+.meme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.meme { padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.meme img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--bg); border-radius: 8px; }
+.meme h3 { font-size: 16px; margin: 4px 0 0; }
+.meme p { margin: 0; }
+.meme.off { opacity: .6; }
+.meme details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
+.meme details form { margin-top: 10px; }
+.meme form { margin: 0; }
+button:disabled { opacity: .5; cursor: not-allowed; }

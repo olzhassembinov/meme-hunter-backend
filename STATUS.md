@@ -32,14 +32,18 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `e6a54
   admins (`/staff/game`): map with zones, spots and cards; draw zones, place spots and cards by clicking, turn them
   off; lists under the map. New `GET /admin/cards`, `POST /admin/cards/{id}/deactivate`; new cards near a spot become
   its slots and get the rarity's coins; admin API changes need the CSRF token with a staff login and are audit-logged
-- Next: the meme library (admin adds, edits and removes memes; pictures served by the backend), then deploy
-  staff-security + game-admin + memes together
+- Branch `feature/memes` (on top of game-admin, tested locally, not deployed): meme library (migration 0009, new
+  dependency Pillow). Admin page "Game → Memes" (add, edit, replace picture, turn off/on, record the source/rights
+  holder; uploads checked, resized to 1024 px, metadata removed, stored as WebP). New cards get a random active meme
+  of their rarity (`cards.meme_id`); public `GET /memes` (with `library_version`) and `GET /memes/{id}/image`;
+  `meme_id`/`meme_image_url` added to nearby, claim and collection
+- Next: deploy staff-security + game-admin + memes together
 
 ## Known gaps / not implemented yet
 
 - `level` is legacy and always 1; use `rank`
 - Rank names are placeholders (`rank_1` … `rank_5`)
-- **Cards have no fixed meme picture**: no meme library yet; the client chooses the picture by rarity
+- Cards created before the meme library have no meme until an admin presses "Give memes to cards without one"
 - **No player authentication**: anyone who knows a `player_id` can act as that player
 - Only the light priority rule exists (photo count per spot); the full priority formula and hunting areas are not implemented
 - **`/cards/nearby` has no radius**: it returns every active card in the play area

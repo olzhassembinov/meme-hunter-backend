@@ -10,6 +10,7 @@ from datetime import timedelta
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .memes import pick_meme_id
 from .database import async_session
 from .models import Card, Spot, Submission
 from .timeutil import utcnow_naive
@@ -79,7 +80,7 @@ async def respawn_cards(db: AsyncSession) -> int:
         need = spot_need(await spot_photo_count(db, old.spot_id))
         rarity = pick_rarity(need)
         db.add(Card(lat=old.lat, lng=old.lng, spot_id=old.spot_id, rarity=rarity,
-                    base_reward=COINS[rarity], status="active"))
+                    base_reward=COINS[rarity], status="active", meme_id=await pick_meme_id(db, rarity)))
         created += 1
     return created
 

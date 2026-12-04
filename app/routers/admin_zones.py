@@ -10,6 +10,7 @@ from ..admin_auth import log_admin, require_admin
 from ..database import get_db
 from ..models import Card, Spot, Zone
 from ..spawning import COINS
+from ..memes import pick_meme_id
 from ..zones import PLAY_AREA, ZONE_KINDS, not_allowed, point, polygons_from_geojson
 
 router = APIRouter(prefix="/admin", tags=["admin: zones & cards"], dependencies=[Depends(require_admin)])
@@ -117,14 +118,15 @@ async def create_card(data: CardCreate, request: Request, db: AsyncSession = Dep
     )).scalar_one_or_none()
     card = Card(lat=data.lat, lng=data.lng, rarity=data.rarity,
                 base_reward=data.base_reward if data.base_reward is not None else COINS[data.rarity],
-                bonus_reward=data.bonus_reward, status="active", spot_id=spot.id if spot else None)
+                bonus_reward=data.bonus_reward, status="active", spot_id=spot.id if spot else None,
+                meme_id=await pick_meme_id(db, data.rarity))
     db.add(card)
     await db.flush()
     log_admin(db, request, "card_create", {"card_id": str(card.id), "rarity": card.rarity,
                                            "lat": card.lat, "lng": card.lng, "spot": spot.name if spot else None})
     await db.commit()
     return {"id": card.id, "lat": card.lat, "lng": card.lng, "rarity": card.rarity, "status": card.status,
-            "base_reward": card.base_reward, "spot_id": card.spot_id}
+            "base_reward": card.base_reward, "spot_id": card.spot_id, "meme_id": card.meme_id}
 
 
 @router.get("/cards")
@@ -136,7 +138,7 @@ async def list_cards(include_inactive: bool = False, db: AsyncSession = Depends(
     cards = (await db.execute(query)).scalars().all()
     return [
         {"id": c.id, "lat": c.lat, "lng": c.lng, "rarity": c.rarity, "status": c.status,
-         "base_reward": c.base_reward, "spot_id": c.spot_id}
+         "base_reward": c.base_reward, "spot_id": c.spot_id, "meme_id": c.meme_id}
         for c in cards
     ]
 

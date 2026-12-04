@@ -1,0 +1,72 @@
+{% extends "staff/base.html" %}
+{% block title %}Memes · Meme Hunter staff{% endblock %}
+{% block content %}
+{% include "staff/game_tabs.html" %}
+<h1>Meme library</h1>
+
+{% if msg %}<p class="card notice {{ 'bad' if bad else 'ok' }}" role="status">{{ msg }}</p>{% endif %}
+
+<div class="memes-top">
+  <form class="card meme-new" method="post" action="/staff/game/memes" enctype="multipart/form-data">
+    <h2>Add a meme</h2>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+    <label>Name <input name="name" required maxlength="80"></label>
+    <label>Rarity
+      <select name="rarity">{% for r in rarities %}<option value="{{ r }}" {{ 'selected' if r == rarity }}>{{ r }} · {{ coins[r] }} coins</option>{% endfor %}</select>
+    </label>
+    <label>Source / rights holder <input name="source" maxlength="300" placeholder="e.g. drawn by our designer, or a link"></label>
+    <label>Picture <input type="file" name="image" accept="image/png,image/jpeg,image/webp" required></label>
+    <p class="small muted">PNG, JPEG or WebP up to 5 MB. Stored as WebP, at most 1024 px, without metadata.</p>
+    <button class="primary">Add meme</button>
+  </form>
+
+  <section class="card meme-stats" aria-labelledby="stats-h">
+    <h2 id="stats-h">Active memes per rarity</h2>
+    <ul class="legend">
+      {% for r in rarities %}<li><span class="dot r-{{ r }}"></span>{{ r }}: <strong>{{ counts.get(r, 0) }}</strong>{% if not counts.get(r) %} <span class="small muted">(cards of this rarity get no meme)</span>{% endif %}</li>{% endfor %}
+    </ul>
+    <p class="small">{{ missing }} card(s) on the map have no meme yet.</p>
+    <form method="post" action="/staff/game/memes/assign-missing">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <button {{ 'disabled' if not missing }}>Give memes to cards without one</button>
+    </form>
+  </section>
+</div>
+
+<nav class="tabs" aria-label="Filter by rarity">
+  <a href="/staff/game/memes" class="{{ 'active' if not rarity }}">All</a>
+  {% for r in rarities %}<a href="/staff/game/memes?rarity={{ r }}" class="{{ 'active' if r == rarity }}">{{ r }}</a>{% endfor %}
+</nav>
+
+{% if memes %}
+<div class="meme-grid">
+  {% for m in memes %}
+  <article class="card meme {{ 'off' if not m.is_active }}" aria-labelledby="m-{{ m.id }}">
+    <img src="{{ image_url(m) }}" alt="{{ m.name }}" loading="lazy">
+    <h3 id="m-{{ m.id }}">{{ m.name }}</h3>
+    <p class="small muted"><span class="dot r-{{ m.rarity }}"></span> {{ m.rarity }} · on {{ used.get(m.id, 0) }} card(s){% if not m.is_active %} · <strong>off</strong>{% endif %}</p>
+    {% if m.source %}<p class="small">Source: {{ m.source }}</p>{% else %}<p class="small far">No source given</p>{% endif %}
+    <details>
+      <summary>Edit</summary>
+      <form method="post" action="/staff/game/memes/{{ m.id }}" enctype="multipart/form-data" class="tool">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+        <label>Name <input name="name" value="{{ m.name }}" required maxlength="80"></label>
+        <label>Rarity
+          <select name="rarity">{% for r in rarities %}<option value="{{ r }}" {{ 'selected' if r == m.rarity }}>{{ r }}</option>{% endfor %}</select>
+        </label>
+        <label>Source <input name="source" value="{{ m.source or '' }}" maxlength="300"></label>
+        <label>New picture (optional) <input type="file" name="image" accept="image/png,image/jpeg,image/webp"></label>
+        <button class="primary">Save</button>
+      </form>
+    </details>
+    <form method="post" action="/staff/game/memes/{{ m.id }}/toggle">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
+      <button class="small-btn {{ '' if m.is_active else 'success' }}">{{ 'Turn off' if m.is_active else 'Turn on' }}</button>
+    </form>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="card empty">No memes{{ ' of this rarity' if rarity }} yet. Add the first one above.</div>
+{% endif %}
+{% endblock %}

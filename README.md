@@ -108,12 +108,13 @@ Response `200`:
   "total": 7,
   "by_rarity": { "common": 4, "rare": 2, "epic": 1, "legendary": 0 },
   "cards": [
-    { "card_id": "ae8bbba4-…", "rarity": "rare", "collected_at": "2026-11-24T12:30:00Z", "coins": 20, "xp": 100 }
+    { "card_id": "ae8bbba4-…", "rarity": "rare", "collected_at": "2026-11-24T12:30:00Z", "coins": 20, "xp": 100,
+      "meme_id": "d0a70419-…", "meme_name": "Blue circle", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683" }
   ]
 }
 ```
-Newest first. `xp` is what was actually credited (including a booster). Cards have no fixed picture yet: choose the
-meme picture from `card_id` (e.g. a hash of it within the rarity's pictures) so the same card always looks the same.
+Newest first. `xp` is what was actually credited (including a booster). `meme_*` are `null` for cards caught before
+the card had a meme: show a picture by rarity for those. A meme turned off later still shows here.
 
 ### `GET /leaderboard?player_id=<uuid>&limit=20`
 Players ranked by XP (ties: earlier registration first). `limit` 1–100, default 20. `player_id` is optional.
@@ -128,18 +129,38 @@ Response `200`:
 `me` is the requesting player's own entry (also when outside the top), `null` without `player_id`.
 Player ids are never exposed here.
 
+### `GET /memes`
+The active meme library, so the client can download the pictures once and keep them.
+
+Response `200`:
+```json
+{
+  "library_version": "2026-12-04T02:35:20.749880Z",
+  "memes": [ { "id": "d0a70419-…", "name": "Blue circle", "rarity": "rare", "image_url": "/memes/d0a70419-…/image?v=1796351683" } ]
+}
+```
+- `library_version` changes whenever any meme is added, edited, turned off or on (`null` with an empty library).
+  Re-download the list when it differs from the stored one.
+- `image_url` is relative to the API host (`https://api.zyangame.online`).
+
+### `GET /memes/{meme_id}/image`
+The meme picture (WebP, at most 1024 px). Public, no login. Cached for a year: the `?v=` part of `image_url` changes
+when the picture changes, so always use the URL as given. Turned-off memes still serve their picture.
+
 ### `GET /cards/nearby?lat=<float>&lng=<float>`
 Cards a player can hunt.
 
 Response `200`:
 ```json
 [
-  { "id": "ae8bbba4-…", "rarity": "rare", "approx_lat": 43.256, "approx_lng": 76.943 }
+  { "id": "ae8bbba4-…", "rarity": "rare", "approx_lat": 43.256, "approx_lng": 76.943,
+    "meme_id": "d0a70419-…", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683" }
 ]
 ```
 - Returns **all** active cards inside the play area. `lat`/`lng` are accepted but not used for filtering yet (no radius).
 - Positions are rounded to 3 decimals (~100 m). The exact position is revealed only by `claim`.
 - `rarity` is one of `common`, `rare`, `epic`, `legendary`.
+- `meme_id` / `meme_image_url`: the meme this card shows; `null` if the card has none (show a picture by rarity).
 
 ### `POST /cards/{card_id}/claim`
 Start hunting a card. It becomes reserved for this player.
@@ -149,7 +170,7 @@ Request (form-data): `player_id`
 Response `200`:
 ```json
 { "card_id": "ae8bbba4-…", "lat": 43.2552918, "lng": 76.9436849, "rarity": "rare",
-  "expires_at": "2026-11-25T14:30:00Z" }
+  "expires_at": "2026-11-25T14:30:00Z", "meme_id": "d0a70419-…", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683" }
 ```
 - `400 {"detail": "Card not available to claim"}`: the card is already claimed or caught, inactive, or outside the play area.
 - Cards are **shared**: once claimed, nobody else can take it.
@@ -203,7 +224,12 @@ XP only grows; coins are spent (XP boosters, streak freezes).
 Rank ids are placeholders; the client maps them to display names. XP booster prices: ×2 = 50 coins, ×5 = 150 coins,
 24 hours. All these numbers live in `app/progression.py`.
 
-Cards have **no fixed meme picture** yet; the client chooses a picture by rarity (see collection).
+### Memes
+
+Admins keep a meme library (staff page "Game → Memes"). Every new card (respawned or placed by an admin) gets a
+**random active meme of its rarity** and keeps it for good. If the library has no active meme of that rarity, the
+card has none (`meme_id: null`) and the client shows a picture by rarity. Older cards can be given memes with the
+"Give memes to cards without one" button. Memes are never deleted, only turned off (no longer given to new cards).
 
 ### Daily streak
 
@@ -280,6 +306,7 @@ Browser UI for volunteers and admins: `https://api.zyangame.online/staff`.
 | `/staff/login` | all staff | username + password (accounts are created with `scripts/create_staff.py`) |
 | `/staff/queue` | all staff | Pending / Accepted / Rejected tabs, photo thumbnails, distance player↔card (red if > 50 m) |
 | `/staff/submissions/{id}` | all staff | Large photo, map with card and player positions, accessibility form (6 groups: movement, limb, vision, hearing, intellectual, kids; full/partial/no/unknown), Accept / Reject with reason. Keyboard: A accept, R reject, N skip |
+| `/staff/game/memes` | admin only | Meme library: add (name, rarity, source/rights holder, picture), edit, replace the picture, turn off/on; filter by rarity; counts of active memes per rarity; "Give memes to cards without one". Uploads: PNG/JPEG/WebP up to 5 MB, checked with Pillow, turned upright, shrunk to 1024 px, metadata removed, stored as WebP in `storage/memes/` |
 | `/staff/game` | admin only | Map of zones, spots and cards. Draw a zone (click corners, choose kind), place a spot or a card by clicking the map, turn any of them off from its popup or from the lists under the map. Clicks on existing shapes are ignored while adding. Esc cancels |
 | "Send to doskaz" form | volunteers and admins | On accepted submissions: object name, address, category → sends the photo and a summary to doskaz |
 
@@ -323,10 +350,11 @@ Photos are only served to logged-in staff.
 | Table | Key columns |
 |---|---|
 | `players` | `id`, `display_name`, `currency_balance`, `level` (legacy), `xp`, `xp_booster_multiplier`, `xp_booster_expires_at`, `current_streak`, `last_active_date` (Almaty date), `streak_freeze_count`, `created_at` |
-| `cards` | `id`, `lat`, `lng`, `location` (PostGIS point, computed), `rarity`, `base_reward`, `bonus_reward`, `status` (`active`/`claimed`/`submitted`/`inactive`), `claimed_by_player_id`, `claimed_at`, `spot_id`, `respawn_at` |
+| `cards` | `id`, `lat`, `lng`, `location` (PostGIS point, computed), `rarity`, `base_reward`, `bonus_reward`, `status` (`active`/`claimed`/`submitted`/`inactive`), `claimed_by_player_id`, `claimed_at`, `spot_id`, `respawn_at`, `meme_id` |
 | `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `created_at` |
 | `zones` | `id`, `name`, `kind`, `area` (PostGIS geometry), `is_active`, `created_at` |
 | `spots` | `id`, `name`, `lat`, `lng`, `location` (computed), `is_active`, `created_at` |
+| `memes` | `id`, `name`, `rarity`, `source` (where the picture is from / rights holder), `image_path`, `is_active`, `created_at`, `updated_at` |
 | `staff` | `id`, `username`, `password_hash` (bcrypt), `role`, `is_active` |
 | `pending_bonuses` | legacy, no longer written |
 
@@ -380,7 +408,7 @@ On the server, in `/root/backend`:
 ```bash
 docker exec db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > ~/backup-$(date +%F).sql   # backup first
 git pull
-uv pip install -r requirements.txt     # only if requirements.txt changed
+uv pip install -r requirements.txt     # only if requirements.txt changed (e.g. Pillow was added for memes)
 uv run alembic upgrade head
 systemctl restart memehunter
 curl -s https://api.zyangame.online/health
@@ -406,7 +434,7 @@ app/
   database.py        async engine and sessions
   models.py          SQLAlchemy models (tables)
   schemas.py         request/response models for players
-  routers/           game API (players, cards, submissions, leaderboard) and admin API (admin, admin_zones, admin_spots), doskaz debug route
+  routers/           game API (players, cards, submissions, leaderboard, memes) and admin API (admin, admin_zones, admin_spots), doskaz debug route
   staff/             staff web pages: login, review queue, review screen, doskaz sending, game map
   templates/staff/   HTML templates for the staff pages
   static/            CSS for the staff pages, game.js (the Game map page)
@@ -417,6 +445,7 @@ app/
   security.py        staff-site security: headers/CSP, CSRF, login rate limit, audit log
   handoff.py         sending a submission to doskaz
   doskaz_client.py   HTTP client for doskaz.kz
+  memes.py           meme picture checks/conversion (Pillow), picking a meme for a new card
   timeutil.py        UTC storage / Almaty display helpers
 alembic/             database migrations
 scripts/             create_staff.py

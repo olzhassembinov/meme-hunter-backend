@@ -7,7 +7,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..database import get_db
-from ..models import Card, Player, Submission
+from ..memes import image_url
+from ..models import Card, Meme, Player, Submission
 from ..progression import BOOSTER_DURATION, BOOSTER_PRICES, profile
 from ..schemas import PlayerCreate
 from ..streak import FREEZE_MAX, FREEZE_PRICE
@@ -76,14 +77,15 @@ async def get_collection(player_id: uuid.UUID, db: AsyncSession = Depends(get_db
     if await db.get(Player, player_id) is None:
         raise HTTPException(status_code=404, detail="Player not found")
     rows = (await db.execute(
-        select(Submission, Card)
+        select(Submission, Card, Meme)
         .join(Card, Card.id == Submission.card_id)
+        .join(Meme, Meme.id == Card.meme_id, isouter=True)
         .where(Submission.player_id == player_id, Submission.review_status != "rejected")
         .order_by(Submission.created_at.desc())
     )).all()
     by_rarity = {"common": 0, "rare": 0, "epic": 0, "legendary": 0}
     cards = []
-    for sub, card in rows:
+    for sub, card, meme in rows:
         by_rarity[card.rarity] = by_rarity.get(card.rarity, 0) + 1
         cards.append({
             "card_id": card.id,
@@ -91,6 +93,9 @@ async def get_collection(player_id: uuid.UUID, db: AsyncSession = Depends(get_db
             "collected_at": sub.created_at.isoformat() + "Z",
             "coins": card.base_reward,
             "xp": sub.xp_awarded,
+            "meme_id": card.meme_id,
+            "meme_name": meme.name if meme else None,
+            "meme_image_url": image_url(meme),
         })
     return {"total": len(cards), "by_rarity": by_rarity, "cards": cards}
 

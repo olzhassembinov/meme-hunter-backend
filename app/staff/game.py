@@ -12,7 +12,7 @@ router = APIRouter(prefix="/staff", tags=["staff pages"], include_in_schema=Fals
 @router.get("/game")
 async def game_page(request: Request, staff: Staff = Depends(require_role("admin"))):
     return templates.TemplateResponse(request, "staff/game.html", {
-        "staff": staff, "section": "game", "zone_kinds": ZONE_KINDS, "rarities": list(COINS), "coins": COINS,
+        "staff": staff, "section": "game", "tab": "map", "zone_kinds": ZONE_KINDS, "rarities": list(COINS), "coins": COINS,
     })
 
 '''The admin "Game" section: one map page. The page itself only renders the layout; all data is loaded and
