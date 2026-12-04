@@ -3,37 +3,21 @@ import io
 import uuid
 from pathlib import Path
 
-from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .images import load_upright
 from .models import Card, Meme
 
 MEME_DIR = Path("storage/memes")
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB per uploaded file
 MAX_SIDE = 1024                     # longest side after resizing, in pixels
-ALLOWED_FORMATS = {"PNG", "JPEG", "WEBP"}
-MAX_PIXELS = 40_000_000             # refuse "decompression bomb" images before decoding them
 
 
 def process_image(data: bytes) -> bytes:
     """Checks that the upload really is a PNG/JPEG/WebP picture, turns it upright, shrinks it to MAX_SIDE,
     drops all metadata (EXIF, GPS, camera...) and returns it as WebP. Raises ValueError with a readable message."""
-    if not data:
-        raise ValueError("The file is empty.")
-    if len(data) > MAX_UPLOAD_BYTES:
-        raise ValueError("The file is larger than 5 MB.")
-    try:
-        img = Image.open(io.BytesIO(data))
-        if img.format not in ALLOWED_FORMATS:
-            raise ValueError("Only PNG, JPEG or WebP pictures are accepted.")
-        if img.width * img.height > MAX_PIXELS:
-            raise ValueError("The picture has too many pixels.")
-        img.load()
-    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
-        raise ValueError("This file is not a readable picture.")
-    img = ImageOps.exif_transpose(img)  # respect the phone's rotation flag before the metadata is dropped
-    img = img.convert("RGBA" if "A" in img.getbands() or img.mode == "P" else "RGB")
+    img = load_upright(data, MAX_UPLOAD_BYTES)
     img.thumbnail((MAX_SIDE, MAX_SIDE))
     out = io.BytesIO()
     img.save(out, format="WEBP", quality=85, method=4)  # nothing but pixels is written: metadata is gone

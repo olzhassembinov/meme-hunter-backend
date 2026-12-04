@@ -12,6 +12,7 @@ from .staff.auth import LoginRequired
 from .spawning import jobs_loop
 from .routers import admin_spots, memes
 from .security import SecurityHeadersMiddleware
+from .retention import retention_loop
 
 
 
@@ -19,8 +20,11 @@ from .security import SecurityHeadersMiddleware
 async def lifespan(app: FastAPI):
     # Background jobs: release expired claims and respawn caught cards, once a minute.
     task = asyncio.create_task(jobs_loop())
+    # Photo retention: deletes hunt photos that are no longer needed, once an hour.
+    retention_task = asyncio.create_task(retention_loop())
     yield
     task.cancel()
+    retention_task.cancel()
 
 
 app = FastAPI(

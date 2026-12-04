@@ -1,7 +1,3 @@
-import shutil
-import uuid
-from pathlib import Path
-
 from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
@@ -12,10 +8,9 @@ from ..config import settings
 from ..progression import active_multiplier, card_xp
 from ..spawning import RESPAWN_DELAY
 from ..streak import apply_submission
+from ..photos import process_photo, save_photo
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
-STORAGE_DIR = Path("storage/photos")
-STORAGE_DIR.mkdir(parents=True, exist_ok=True)
 
 
 @router.post("")
@@ -31,13 +26,15 @@ async def create_submission(
     if card is None or card.status != "claimed" or str(card.claimed_by_player_id) != player_id:
         raise HTTPException(status_code=400, detail="Card must be claimed by this player first")
 
-    filename = f"{uuid.uuid4()}.jpg"
-    filepath = STORAGE_DIR / filename
-    with filepath.open("wb") as f:
-        shutil.copyfileobj(photo.file, f)
+    # Re-save the photo as a clean JPEG: no GPS, phone model or capture time leaves the player's phone with it.
+    try:
+        jpeg = process_photo(await photo.read())
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=f"Photo rejected: {e}")
+    filepath = save_photo(jpeg)
 
     submission = Submission(
-        player_id=player_id, card_id=card_id, lat=lat, lng=lng, photo_path=str(filepath),
+        player_id=player_id, card_id=card_id, lat=lat, lng=lng, photo_path=filepath,
         created_at=utcnow_naive(),
     )
     card.status = "submitted"
@@ -59,13 +56,15 @@ async def create_submission(
     # --- Phase 6: hand off to doskaz (only when the switch is on) ---
     if settings.doskaz_handoff_enabled:
         submission.handoff_status, _ = await send_to_doskaz(
-            photo_paths=[str(filepath)],
+            photo_paths=[filepath],
             name=f"TEST Meme Hunter {submission.id}",
             description="Test submission from the Meme Hunter game backend",
             address="Алматы",
             point=[lat, lng],
             category_id=28,
         )
+        if submission.handoff_status == "sent":
+            submission.handoff_at = utcnow_naive()
     else:
         submission.handoff_status = "held"  # kept for review, sent to doskaz later
     await db.commit()
