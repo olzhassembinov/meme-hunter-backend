@@ -10,7 +10,7 @@ from .routers import players, doskaz, cards, submissions, admin, admin_zones, le
 from .staff import routes as staff_routes, review as staff_review, game as staff_game, memes_admin as staff_memes
 from .staff.auth import LoginRequired
 from .spawning import jobs_loop
-from .routers import admin_spots, memes
+from .routers import admin_spots, memes, privacy
 from .security import SecurityHeadersMiddleware
 from .retention import retention_loop
 
@@ -46,6 +46,7 @@ app.add_middleware(
 )
 app.add_middleware(SecurityHeadersMiddleware)  # added last = runs first, wraps every response
 app.mount("/staff/static", StaticFiles(directory=Path(__file__).parent / "static"), name="staff_static")
+app.include_router(privacy.router)
 app.include_router(staff_routes.router)
 app.include_router(staff_review.router)
 app.include_router(staff_game.router)

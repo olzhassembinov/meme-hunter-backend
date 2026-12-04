@@ -10,7 +10,9 @@ from ..database import get_db
 from ..memes import image_url
 from ..models import Card, Meme, Player, Submission
 from ..progression import BOOSTER_DURATION, BOOSTER_PRICES, profile
-from ..schemas import PlayerCreate
+from ..config import settings
+from ..privacy import current_version as current_privacy_version
+from ..schemas import ConsentIn, PlayerCreate, PlayerUpdate
 from ..streak import FREEZE_MAX, FREEZE_PRICE
 from ..timeutil import utcnow_naive
 
@@ -21,9 +23,22 @@ class BoosterBuy(BaseModel):
     multiplier: Literal[2, 5]
 
 
+def check_consent_version(version: int | None) -> None:
+    current = current_privacy_version()
+    if version != current:
+        raise HTTPException(status_code=409, detail=f"Accept the current privacy notice first (version {current}, "
+                                                    "see GET /privacy-notice)")
+
+
 @router.post("")
 async def create_player(data: PlayerCreate, db: AsyncSession = Depends(get_db)):
-    player = Player(display_name=data.display_name, xp=0)
+    # No consent, no account: nothing about the player is stored before they agree.
+    if settings.require_consent_on_register or data.consent_version is not None:
+        check_consent_version(data.consent_version)
+    player = Player(display_name=data.display_name, xp=0, birth_year=data.birth_year)
+    if data.consent_version is not None:
+        player.consent_version = data.consent_version
+        player.consent_at = utcnow_naive()
     db.add(player)
     await db.commit()
     await db.refresh(player)
@@ -35,6 +50,37 @@ async def get_player(player_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
     player = await db.get(Player, player_id)
     if player is None:
         raise HTTPException(status_code=404, detail="Player not found")
+    return profile(player, utcnow_naive())
+
+
+@router.patch("/{player_id}")
+async def update_player(player_id: uuid.UUID, data: PlayerUpdate, db: AsyncSession = Depends(get_db)):
+    player = await db.get(Player, player_id)
+    if player is None:
+        raise HTTPException(status_code=404, detail="Player not found")
+    sent = data.model_fields_set  # only fields present in the request change; "birth_year": null clears it
+    if "display_name" in sent:
+        if data.display_name is None:
+            raise HTTPException(status_code=422, detail="display_name cannot be empty")
+        player.display_name = data.display_name
+    if "birth_year" in sent:
+        player.birth_year = data.birth_year
+    await db.commit()
+    await db.refresh(player)
+    return profile(player, utcnow_naive())
+
+
+@router.post("/{player_id}/consent")
+async def give_consent(player_id: uuid.UUID, data: ConsentIn, db: AsyncSession = Depends(get_db)):
+    """The player agreed to the current privacy notice (first time for old accounts, or after a new version)."""
+    player = await db.get(Player, player_id)
+    if player is None:
+        raise HTTPException(status_code=404, detail="Player not found")
+    check_consent_version(data.version)
+    player.consent_version = data.version
+    player.consent_at = utcnow_naive()
+    await db.commit()
+    await db.refresh(player)
     return profile(player, utcnow_naive())
 
 
