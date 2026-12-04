@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     photo_retention_rejected_days: int = 14
     photo_retention_sent_days: int = 30
     photo_retention_accepted_days: int = 90
+    # Photo warning flags (app/photo_flags.py)
+    photo_flags_enabled: bool = True
+    restricted_flag_radius_m: int = 300  # flag photos taken this close to a restricted zone
 
     class Config:
         env_file = ".env"

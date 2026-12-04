@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, UploadFile, File, Form, Depends, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from ..database import get_db
 from ..models import Submission, PendingBonus, Card, Player
@@ -9,12 +9,14 @@ from ..progression import active_multiplier, card_xp
 from ..spawning import RESPAWN_DELAY
 from ..streak import apply_submission
 from ..photos import process_photo, save_photo
+from ..photo_flags import flag_submission_by_id
 
 router = APIRouter(prefix="/submissions", tags=["submissions"])
 
 
 @router.post("")
 async def create_submission(
+    background_tasks: BackgroundTasks,
     player_id: str = Form(...),
     card_id: str = Form(...),
     lat: float = Form(...),
@@ -68,6 +70,9 @@ async def create_submission(
     else:
         submission.handoff_status = "held"  # kept for review, sent to doskaz later
     await db.commit()
+
+    # Warning flags for staff (faces, number plates, near a restricted zone) are computed after the response.
+    background_tasks.add_task(flag_submission_by_id, submission.id)
 
     # Player-facing result: the game accepted the photo. Doskaz delivery is internal.
     return {"submission_id": submission.id, "status": "sent", "reward": card.base_reward, "xp": xp_gained,

@@ -22,6 +22,7 @@
       <div class="muted">Sent {{ r.sub.created_at | local }}
         {% if r.sub.reviewed_at %} · reviewed {{ r.sub.reviewed_at | local('%d %b, %H:%M') }}{% endif %}
         {% if r.sub.reject_reason %} · {{ r.sub.reject_reason | replace('_', ' ') }}{% endif %}</div>
+      {% if r.warnings %}<div class="flag-chip"><span aria-hidden="true">⚠ </span>{{ r.warnings | join('; ') }}</div>{% endif %}
     </div>
     <div class="distance {{ 'far' if r.far }}">{% if r.far %}<span aria-hidden="true">⚠ </span>{% endif %}{{ r.distance ~ ' m' if r.distance is not none else '—' }}{% if r.far %}<span class="visually-hidden">, far from the card</span>{% endif %}</div>
   </a>

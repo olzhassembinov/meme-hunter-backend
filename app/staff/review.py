@@ -11,6 +11,7 @@ from ..models import Card, Staff, Submission
 from ..handoff import send_to_doskaz
 from ..security import csrf_protect, log_action
 from ..timeutil import to_local, utcnow_naive
+from ..photo_flags import warnings as flag_warnings
 from .auth import current_staff
 from .routes import templates
 
@@ -75,6 +76,7 @@ def row_view(sub: Submission, card: Card | None) -> dict:
         "player_short": str(sub.player_id)[:8],
         "distance": round(dist) if dist is not None else None,
         "far": dist is not None and dist > FAR_METERS,
+        "warnings": flag_warnings(sub.flags),
     }
 
 

@@ -1,7 +1,7 @@
 # Status — Backend
 
 Last updated: 2026-12-04
-Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `4c5cab5` (deployed 2026-12-04) as the systemd service `memehunter`
+Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `ec4cbec` (deployed 2026-12-04) as the systemd service `memehunter`
 
 ## Implemented and working
 
@@ -15,12 +15,14 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `4c5ca
 - Zones (PostGIS): `play_area` (cards only inside it, currently the KBTU campus) and `restricted`/`dangerous` (no cards inside); enforced in nearby, claim and admin card creation
 - Admin API (admin login on the staff site or `X-Admin-Key`): create/list/deactivate zones, create cards, spots
 - Staff web pages (`/staff`): login (admin and volunteer roles), review queue, review screen with photo, map, distance and 6-group accessibility form, accept/reject with reason
+- Photo data protection (deployed 2026-12-04): photos re-saved without metadata on upload; automatic deletion 14 d after rejection, 30 d after sending to doskaz, 90 d after acceptance (migration 0010); player-facing text `docs/privacy-notice.md`
+- Staff pages meet WCAG 2.2 AA (deployed 2026-12-04): axe-core 0 violations, Game map usable by keyboard
 - Staff site security (deployed 2026-12-04): login rate limit (5 failures / 15 min), CSRF tokens, security headers with CSP, `staff_actions` audit log with the real client IP, `/docs` off on the server, staff passwords at least 12 characters
 - Staff "Game" section for admins (deployed 2026-12-04): map of zones, spots and cards with drawing/placing/turning off; `GET /admin/cards`, `POST /admin/cards/{id}/deactivate`
 - Meme library (deployed 2026-12-04): admin page "Game → Memes", cards get a meme of their rarity, public `GET /memes` and `GET /memes/{id}/image`, `meme_id`/`meme_image_url` in nearby, claim and collection
 - Volunteer accounts: see Submissions only (no Game section) and may send accepted submissions to doskaz (checked on the server 2026-12-04)
 - Doskaz handoff: automatic sending switched off; volunteers and admins send selected accepted submissions with a button
-- Database migrations with Alembic (revisions 0001–0009 on the server)
+- Database migrations with Alembic (revisions 0001–0010 on the server)
 - HTTPS through nginx; the app listens on 127.0.0.1 only
 - Server hardened (2026-12-03): firewall (22/80/443 only), Postgres bound to localhost, SSH key-only + fail2ban, plain-HTTP nginx catch-all removed, system updates, nightly database backups (14 days)
 - The app runs as a systemd service and the database container restarts automatically; both come back after a server reboot (checked 2026-11-26)
@@ -28,15 +30,11 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `4c5ca
 
 ## In progress
 
-- Branch `feature/data-protection` (merged into `dev`, deploy in progress 2026-12-04): hunt photos re-saved without metadata on upload
-  (no GPS/phone/time; non-pictures rejected with 400); photo retention job (rejected 14 d, sent to doskaz 30 d,
-  accepted 90 d; migration 0010 adds `handoff_at`, `photo_deleted_at`); staff pages show deleted photos and block
-  sending them; scripts `photo_retention` and `strip_exif`; player-facing text `docs/privacy-notice.md` (has [TO FILL]
-  items: operator name, contact e-mail, age wording)
-- Branch `feature/accessibility` (tested locally, not deployed): staff pages pass axe-core WCAG 2.2 AA checks with 0
-  violations in light and dark mode; Game map usable by keyboard (typed coordinates and zone corners); focus ring,
-  skip link, headings, dark-mode button contrast, ⚠ for far submissions
-- Next: deploy accessibility
+- Branch `feature/photo-flags` (tested locally, not deployed): yellow warning flags for staff on hunt photos: faces
+  (OpenCV YuNet), possible number plates (OpenCV Haar cascade), taken within 300 m of a restricted zone; computed in
+  the background after upload and hourly for missed ones; migration 0011 (`submissions.flags`); new dependency
+  `opencv-python-headless`; face model downloaded separately into `storage/models/`; `scripts/check_photos.py`
+- Next: deploy photo-flags, then `birth_year`, then multi-photo submissions, then the priority formula and hunting areas
 
 ## Known gaps / not implemented yet
 
@@ -58,9 +56,11 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `4c5ca
 
 ## Recent changes
 
-1. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
-2. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
-3. `2f13ba8` Daily streak and streak freeze
-4. `f0ae866` Spots, 30-minute claim timeout and card respawn
-5. `b5ad768` XP, ranks, XP booster, leaderboard and collection
-6. `8d2c98d` README rewritten as API/ops reference; STATUS.md added
+1. `ec4cbec` Accessibility fixes (WCAG 2.2 AA) for the staff pages, deployed
+2. `da512d4` Photo metadata stripping, photo retention, privacy notice, deployed
+3. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
+4. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
+5. `2f13ba8` Daily streak and streak freeze
+6. `f0ae866` Spots, 30-minute claim timeout and card respawn
+7. `b5ad768` XP, ranks, XP booster, leaderboard and collection
+8. `8d2c98d` README rewritten as API/ops reference; STATUS.md added

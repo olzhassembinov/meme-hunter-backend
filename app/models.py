@@ -83,6 +83,8 @@ class Submission(Base):
     # Data protection (app/retention.py): when it went to doskaz, and when its photo file was deleted
     handoff_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     photo_deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Yellow warning flags for staff (app/photo_flags.py); null = not checked yet
+    flags: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True), nullable=True)
 
 
 class PendingBonus(Base):
