@@ -13,6 +13,13 @@
 
 <div class="review">
   <section class="card photo-box">
+    {% if warnings %}
+    <div class="flag-warning" role="note">
+      <strong><span aria-hidden="true">⚠ </span>Probably unsuitable — check before accepting:</strong>
+      <ul>{% for w in warnings %}<li>{{ w }}</li>{% endfor %}</ul>
+      <p class="small">Automatic hint, can be wrong. Reject with "Faces or number plates visible" if it is right.</p>
+    </div>
+    {% endif %}
     {% for i in range(photo_count) %}
     <a href="/staff/photos/{{ sub.id }}?i={{ i }}" target="_blank" rel="noopener"><img src="/staff/photos/{{ sub.id }}?i={{ i }}" alt="Submitted photo {{ i + 1 }}"></a>
     {% else %}

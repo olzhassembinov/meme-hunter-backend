@@ -380,6 +380,24 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
   - `python -m scripts.photo_retention --dry-run` lists photos past their period; without `--dry-run` deletes them now.
   - `python -m scripts.strip_exif --dry-run` counts stored photos that still carry metadata; without `--dry-run`
     cleans them (one-time, for photos uploaded before 2026-12-04; back up `storage/photos` first).
+- **Warning flags** (`app/photo_flags.py`): after each upload a background check marks photos that are probably
+  unsuitable; staff see a yellow box above the photo and a ⚠ chip in the queue. Nothing is rejected automatically.
+
+  | Flag | How | Notes |
+  |---|---|---|
+  | faces | OpenCV YuNet face detector (score ≥ 0.8) | only counts faces, no identification, no face data stored |
+  | number plates | OpenCV Haar cascade for Russian-format plates (same shape as KZ), wide boxes only | rough; tune `PLATE_MIN_NEIGHBORS` |
+  | near restricted zone | PostGIS `ST_DWithin` to active `restricted` zones | radius `RESTRICTED_FLAG_RADIUS_M` (300 m) |
+
+  Result in `submissions.flags` (JSON, null = not checked yet). Photos are scaled to 1280 px for the check (about
+  0.25 s each on one core). Missed photos are picked up by the hourly job (50 at a time); `PHOTO_FLAGS_ENABLED=false`
+  turns the checks off. The face model is not in git: download it once into `storage/models/`:
+  ```bash
+  mkdir -p storage/models && curl -L -o storage/models/face_detection_yunet_2023mar.onnx \
+    https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+  ```
+  Without it faces are skipped (`faces: null`). `python -m scripts.check_photos [--all]` checks stored photos and
+  prints the flagged ones.
 - **Player-facing text:** `docs/privacy-notice.md` (what we store, why, how long, rights under Law 94-V).
 
 ## Doskaz handoff
@@ -396,7 +414,7 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
 |---|---|
 | `players` | `id`, `display_name`, `currency_balance`, `level` (legacy), `xp`, `xp_booster_multiplier`, `xp_booster_expires_at`, `current_streak`, `last_active_date` (Almaty date), `streak_freeze_count`, `created_at` |
 | `cards` | `id`, `lat`, `lng`, `location` (PostGIS point, computed), `rarity`, `base_reward`, `bonus_reward`, `status` (`active`/`claimed`/`submitted`/`inactive`), `claimed_by_player_id`, `claimed_at`, `spot_id`, `respawn_at`, `meme_id` |
-| `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `handoff_at`, `photo_deleted_at`, `created_at` |
+| `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `handoff_at`, `photo_deleted_at`, `flags` (JSON warnings), `created_at` |
 | `zones` | `id`, `name`, `kind`, `area` (PostGIS geometry), `is_active`, `created_at` |
 | `spots` | `id`, `name`, `lat`, `lng`, `location` (computed), `is_active`, `created_at` |
 | `memes` | `id`, `name`, `rarity`, `source` (where the picture is from / rights holder), `image_path`, `is_active`, `created_at`, `updated_at` |
@@ -493,10 +511,11 @@ app/
   images.py          shared upload checks: is it a picture, turn upright, drop metadata (Pillow)
   photos.py          hunt photos: clean JPEG on upload, safe file deletion
   retention.py       photo retention rules and the hourly deletion job
+  photo_flags.py     warning flags for staff: faces, number plates, near a restricted zone
   memes.py           meme picture conversion to WebP, picking a meme for a new card
   timeutil.py        UTC storage / Almaty display helpers
 alembic/             database migrations
-scripts/             create_staff.py, photo_retention.py, strip_exif.py
+scripts/             create_staff.py, photo_retention.py, strip_exif.py, check_photos.py
 docs/                phase-guide.md (build history), privacy-notice.md (player-facing data text)
 STATUS.md            current state of the backend
 ```

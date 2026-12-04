@@ -18,6 +18,7 @@ from .config import settings
 from .database import async_session
 from .models import Submission
 from .photos import delete_photo_file
+from .photo_flags import flag_unchecked
 from .timeutil import utcnow_naive
 
 log = logging.getLogger("retention")
@@ -72,6 +73,11 @@ async def retention_loop() -> None:
                     deleted = await delete_expired_photos(db)
                 if deleted:
                     log.warning("retention: deleted %d expired photo(s)", deleted)
+            if settings.photo_flags_enabled:  # catch-up for photos whose background check was missed
+                async with async_session() as db:
+                    checked = await flag_unchecked(db, limit=50)
+                if checked:
+                    log.warning("photo flags: checked %d photo(s)", checked)
         except Exception:  # keep the loop alive; the next run retries
             log.exception("photo retention job failed")
         await asyncio.sleep(RETENTION_INTERVAL_SECONDS)
