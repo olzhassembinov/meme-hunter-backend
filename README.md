@@ -310,7 +310,7 @@ Browser UI for volunteers and admins: `https://api.zyangame.online/staff`.
 | `/staff/queue` | all staff | Pending / Accepted / Rejected tabs, photo thumbnails, distance player↔card (red if > 50 m) |
 | `/staff/submissions/{id}` | all staff | Large photo, map with card and player positions, accessibility form (6 groups: movement, limb, vision, hearing, intellectual, kids; full/partial/no/unknown), Accept / Reject with reason. Keyboard: A accept, R reject, N skip |
 | `/staff/game/memes` | admin only | Meme library: add (name, rarity, source/rights holder, picture), edit, replace the picture, turn off/on; filter by rarity; counts of active memes per rarity; "Give memes to cards without one". Uploads: PNG/JPEG/WebP up to 5 MB, checked with Pillow, turned upright, shrunk to 1024 px, metadata removed, stored as WebP in `storage/memes/` |
-| `/staff/game` | admin only | Map of zones, spots and cards. Draw a zone (click corners, choose kind), place a spot or a card by clicking the map, turn any of them off from its popup or from the lists under the map. Clicks on existing shapes are ignored while adding. Esc cancels |
+| `/staff/game` | admin only | Map of zones, spots and cards. Draw a zone (click corners or type them, choose kind), place a spot or a card by clicking the map or typing latitude/longitude, turn any of them off from its popup or from the lists under the map. Clicks on existing shapes are ignored while adding. Esc cancels |
 | "Send to doskaz" form | volunteers and admins | On accepted submissions: object name, address, category → sends the photo and a summary to doskaz |
 
 Roles (stored in the `staff` table, separate from players):
@@ -331,6 +331,26 @@ Photos are only served to logged-in staff.
   send-to-doskaz and every Game/Memes change with the staff member, submission, IP and time.
 - **Passwords:** bcrypt hashes; `create_staff` requires at least 12 characters.
 - **API docs** (`/docs`, `/openapi.json`) are off on the server (`DOCS_ENABLED=false`).
+
+### Accessibility of the staff site (WCAG 2.2 AA)
+
+Checked on 2026-12-04 with **axe-core 4.10** (rule sets wcag2a/aa, wcag21a/aa, wcag22aa, best-practice) on every
+staff page in light and dark mode, plus manual keyboard and screen-reader checks. Result: **0 violations**; the only
+"needs review" items are inside Leaflet's own map controls and attribution.
+
+- **Contrast (1.4.3):** text on coloured buttons is white in light mode and near-black in dark mode (all ≥ 4.5:1);
+  turned-off memes dim only the picture, not the text.
+- **Keyboard (2.1.1):** everything on the Game map can be done without a mouse: spot and card forms have
+  Latitude/Longitude fields, zones take a list of corners (`lat, lng` per line). Map clicks just fill these fields in.
+- **Focus (2.4.7, 2.4.1):** visible 3 px focus ring on all links and buttons; a "Skip to content" link appears on the
+  first Tab.
+- **Structure (1.3.1, 2.4.6):** one `h1` per page (visually hidden on the queue and review pages), labelled
+  navigation, `aria-current` on the active section and tab, named table columns.
+- **Not colour only (1.4.1):** "far from the card" in the queue also has a ⚠ icon and hidden text.
+- **Messages (4.1.3, 3.3.1):** login errors use `role="alert"`, Game map results are announced through a live region.
+- **Target size (2.5.8):** text buttons are at least 24 px high.
+
+To re-run: start the app locally, then run axe-core in a browser (e.g. the axe DevTools extension) on each `/staff` page.
 
 ### Server hardening (done 2026-12-03)
 

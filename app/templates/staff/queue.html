@@ -1,9 +1,10 @@
 {% extends "staff/base.html" %}
 {% block title %}Queue · Meme Hunter staff{% endblock %}
 {% block content %}
-<nav class="tabs">
+<h1 class="visually-hidden">Submissions: {{ status }}</h1>
+<nav class="tabs" aria-label="Review status">
   {% for s in statuses %}
-  <a href="/staff/queue?status={{ s }}" class="{{ 'active' if s == status }}">{{ s | capitalize }} <span class="count">{{ counts.get(s, 0) }}</span></a>
+  <a href="/staff/queue?status={{ s }}" class="{{ 'active' if s == status }}"{% if s == status %} aria-current="page"{% endif %}>{{ s | capitalize }} <span class="count">{{ counts.get(s, 0) }}</span></a>
   {% endfor %}
 </nav>
 
@@ -22,7 +23,7 @@
         {% if r.sub.reviewed_at %} · reviewed {{ r.sub.reviewed_at | local('%d %b, %H:%M') }}{% endif %}
         {% if r.sub.reject_reason %} · {{ r.sub.reject_reason | replace('_', ' ') }}{% endif %}</div>
     </div>
-    <div class="distance {{ 'far' if r.far }}">{{ r.distance ~ ' m' if r.distance is not none else '—' }}</div>
+    <div class="distance {{ 'far' if r.far }}">{% if r.far %}<span aria-hidden="true">⚠ </span>{% endif %}{{ r.distance ~ ' m' if r.distance is not none else '—' }}{% if r.far %}<span class="visually-hidden">, far from the card</span>{% endif %}</div>
   </a>
   {% endfor %}
 </div>
