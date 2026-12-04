@@ -139,7 +139,8 @@ Response `200`:
   "by_rarity": { "common": 4, "rare": 2, "epic": 1, "legendary": 0 },
   "cards": [
     { "card_id": "ae8bbba4-…", "rarity": "rare", "collected_at": "2026-11-24T12:30:00Z", "coins": 20, "xp": 100,
-      "meme_id": "d0a70419-…", "meme_name": "Blue circle", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683" }
+      "meme_id": "d0a70419-…", "meme_name": "Blue circle", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683",
+      "meme_image_url_png": "/memes/d0a70419-…/image?v=1796351683&format=png" }
   ]
 }
 ```
@@ -166,16 +167,20 @@ Response `200`:
 ```json
 {
   "library_version": "2026-12-04T02:35:20.749880Z",
-  "memes": [ { "id": "d0a70419-…", "name": "Blue circle", "rarity": "rare", "image_url": "/memes/d0a70419-…/image?v=1796351683" } ]
+  "memes": [ { "id": "d0a70419-…", "name": "Blue circle", "rarity": "rare", "image_url": "/memes/d0a70419-…/image?v=1796351683",
+      "image_url_png": "/memes/d0a70419-…/image?v=1796351683&format=png" } ]
 }
 ```
 - `library_version` changes whenever any meme is added, edited, turned off or on (`null` with an empty library).
   Re-download the list when it differs from the stored one.
-- `image_url` is relative to the API host (`https://api.zyangame.online`).
+- `image_url` (WebP) and `image_url_png` (PNG, for Unity) are relative to the API host (`https://api.zyangame.online`).
 
 ### `GET /memes/{meme_id}/image`
-The meme picture (WebP, at most 1024 px). Public, no login. Cached for a year: the `?v=` part of `image_url` changes
-when the picture changes, so always use the URL as given. Turned-off memes still serve their picture.
+The meme picture, at most 1024 px: WebP by default, **PNG with `?format=png`** (Unity cannot decode WebP; transparency
+is kept). Public, no login. Cached for a year: the `?v=` part of the URL changes when the picture changes, so always
+use the URL as given (`image_url_png` / `meme_image_url_png` already contain `&format=png`). Turned-off memes still
+serve their picture. The PNG copy is stored next to the WebP file (made on upload, or on the first request for older
+memes).
 
 ### `GET /cards/nearby?lat=<float>&lng=<float>`
 Cards a player can hunt.
@@ -184,13 +189,14 @@ Response `200`:
 ```json
 [
   { "id": "ae8bbba4-…", "rarity": "rare", "approx_lat": 43.256, "approx_lng": 76.943,
-    "meme_id": "d0a70419-…", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683" }
+    "meme_id": "d0a70419-…", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683",
+      "meme_image_url_png": "/memes/d0a70419-…/image?v=1796351683&format=png" }
 ]
 ```
 - Returns **all** active cards inside the play area. `lat`/`lng` are accepted but not used for filtering yet (no radius).
 - Positions are rounded to 3 decimals (~100 m). The exact position is revealed only by `claim`.
 - `rarity` is one of `common`, `rare`, `epic`, `legendary`.
-- `meme_id` / `meme_image_url`: the meme this card shows; `null` if the card has none (show a picture by rarity).
+- `meme_id` / `meme_image_url` / `meme_image_url_png`: the meme this card shows; `null` if the card has none (show a picture by rarity).
 
 ### `POST /cards/{card_id}/claim`
 Start hunting a card. It becomes reserved for this player.
@@ -200,7 +206,8 @@ Request (form-data): `player_id`
 Response `200`:
 ```json
 { "card_id": "ae8bbba4-…", "lat": 43.2552918, "lng": 76.9436849, "rarity": "rare",
-  "expires_at": "2026-11-25T14:30:00Z", "meme_id": "d0a70419-…", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683" }
+  "expires_at": "2026-11-25T14:30:00Z", "meme_id": "d0a70419-…", "meme_image_url": "/memes/d0a70419-…/image?v=1796351683",
+      "meme_image_url_png": "/memes/d0a70419-…/image?v=1796351683&format=png" }
 ```
 - `400 {"detail": "Card not available to claim"}`: the card is already claimed or caught, inactive, or outside the play area.
 - Cards are **shared**: once claimed, nobody else can take it.

@@ -3,6 +3,7 @@ import io
 import uuid
 from pathlib import Path
 
+from PIL import Image
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,18 +26,38 @@ def process_image(data: bytes) -> bytes:
 
 
 def save_image(webp: bytes) -> str:
-    """Stores the processed picture under a new random name (so a replaced picture also gets a new URL)."""
+    """Stores the processed picture under a new random name (so a replaced picture also gets a new URL),
+    plus a PNG copy for clients that cannot decode WebP (Unity)."""
     MEME_DIR.mkdir(parents=True, exist_ok=True)
     path = MEME_DIR / f"{uuid.uuid4().hex}.webp"
     path.write_bytes(webp)
+    ensure_png(str(path))
     return str(path)
 
 
-def image_url(meme: Meme | None) -> str | None:
-    """Public URL of a meme picture; the version number changes whenever the meme is edited."""
+def png_path(webp_path: str) -> Path:
+    return Path(webp_path).with_suffix(".png")
+
+
+def ensure_png(webp_path: str) -> Path:
+    """The PNG copy of a stored meme picture, made once on first use (memes uploaded before PNG existed)."""
+    target = png_path(webp_path)
+    if not target.is_file():
+        with Image.open(webp_path) as img:
+            img = img.convert("RGBA" if "A" in img.getbands() else "RGB")
+            tmp = target.with_suffix(".tmp")
+            img.save(tmp, format="PNG", optimize=True)
+            tmp.replace(target)
+    return target
+
+
+def image_url(meme: Meme | None, fmt: str | None = None) -> str | None:
+    """Public URL of a meme picture; the version number changes whenever the meme is edited.
+    fmt="png" gives the PNG copy (the default is WebP)."""
     if meme is None:
         return None
-    return f"/memes/{meme.id}/image?v={int(meme.updated_at.timestamp())}"
+    url = f"/memes/{meme.id}/image?v={int(meme.updated_at.timestamp())}"
+    return url + "&format=png" if fmt == "png" else url
 
 
 async def pick_meme_id(db: AsyncSession, rarity: str) -> uuid.UUID | None:
