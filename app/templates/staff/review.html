@@ -15,7 +15,11 @@
     {% for i in range(photo_count) %}
     <a href="/staff/photos/{{ sub.id }}?i={{ i }}" target="_blank" rel="noopener"><img src="/staff/photos/{{ sub.id }}?i={{ i }}" alt="Submitted photo {{ i + 1 }}"></a>
     {% else %}
+    {% if sub.photo_deleted_at %}
+    <p class="muted">Photo deleted on {{ sub.photo_deleted_at | local('%d %b %Y') }} (retention policy). The rest of the submission is kept.</p>
+    {% else %}
     <p class="muted">This submission has no photo.</p>
+    {% endif %}
     {% endfor %}
     {% if photo_count %}<p class="muted small">Click a photo to open it full size.</p>{% endif %}
   </section>

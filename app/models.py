@@ -80,6 +80,9 @@ class Submission(Base):
     reject_reason: Mapped[str | None] = mapped_column(String, nullable=True)
     accessibility: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     xp_awarded: Mapped[int] = mapped_column(Integer, default=0, server_default="0")  # incl. booster
+    # Data protection (app/retention.py): when it went to doskaz, and when its photo file was deleted
+    handoff_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    photo_deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class PendingBonus(Base):

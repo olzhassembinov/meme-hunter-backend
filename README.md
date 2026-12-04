@@ -187,7 +187,7 @@ Request (multipart form-data):
 | `player_id` | text | must be the player who claimed the card |
 | `card_id` | text | |
 | `lat`, `lng` | text (float) | where the player stood |
-| `photo` | file | one JPEG, max 10 MB (nginx limit) |
+| `photo` | file | one JPEG, PNG or WebP, max 10 MB (nginx limit) |
 
 Response `200`:
 ```json
@@ -198,6 +198,9 @@ Response `200`:
 - `xp` = XP credited for this catch (card coins × 5, × booster multiplier if one is active).
 - `streak` = the daily streak after this catch (the first catch of a day raises it; later catches that day leave it).
 - `400 {"detail": "Card must be claimed by this player first"}`.
+- `400 {"detail": "Photo rejected: …"}` if the file is empty, over 10 MB or not a picture. The card stays claimed, so the client can retry.
+- The photo is re-saved as JPEG (quality 90, longest side at most 4096 px, turned upright) **without any metadata**:
+  no GPS tag, phone model or capture time is stored. See "Photo privacy and retention".
 - The card becomes `submitted` and disappears from the map. If it belongs to a spot, a **new card appears at the
   same place one hour later** (see "Spots and respawn").
 
@@ -324,8 +327,8 @@ Photos are only served to logged-in staff.
 - **Headers:** Content-Security-Policy (scripts only from this site, unpkg for Leaflet, or inline blocks with a
   per-request nonce), `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, HSTS on the server.
 - **Session cookie:** signed, `HttpOnly`, `SameSite=Lax`, HTTPS-only on the server, 12-hour lifetime, renewed at login.
-- **Audit log:** table `staff_actions` records logins (also failed and blocked), logouts, accept, reject and
-  send-to-doskaz with the staff member, submission, IP and time.
+- **Audit log:** table `staff_actions` records logins (also failed and blocked), logouts, accept, reject,
+  send-to-doskaz and every Game/Memes change with the staff member, submission, IP and time.
 - **Passwords:** bcrypt hashes; `create_staff` requires at least 12 characters.
 - **API docs** (`/docs`, `/openapi.json`) are off on the server (`DOCS_ENABLED=false`).
 
@@ -336,6 +339,28 @@ Photos are only served to logged-in staff.
 - SSH: key login only (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`), `fail2ban` bans repeated failures.
 - nginx: only `api.zyangame.online` over HTTPS reaches the app (the plain-HTTP catch-all config was removed).
 - Daily database backup at 02:00 Almaty (`db-backup.timer` → `/usr/local/bin/backup-db.sh` → `/root/backups`, 14 days kept).
+
+## Photo privacy and retention
+
+- **On upload** (`app/photos.py`): every hunt photo is checked with Pillow and re-saved without metadata.
+- **Retention** (`app/retention.py`): a background job deletes photo files once they are no longer needed. Periods
+  count from the staff decision and can be changed in `.env`:
+
+  | Submission | Photo deleted | Setting |
+  |---|---|---|
+  | rejected | 14 days after rejection | `PHOTO_RETENTION_REJECTED_DAYS` |
+  | sent to doskaz | 30 days after sending (`handoff_at`) | `PHOTO_RETENTION_SENT_DAYS` |
+  | accepted, not sent | 90 days after acceptance | `PHOTO_RETENTION_ACCEPTED_DAYS` |
+  | pending | never, until reviewed | |
+
+  Only the file goes: `photo_path` becomes empty and `photo_deleted_at` is set; the submission row (place, status,
+  reviewer, reward) stays. The job runs at startup and then every hour; `PHOTO_RETENTION_ENABLED=false` stops it.
+  Staff pages show "Photo deleted on …" and hide "Send to doskaz" for such submissions.
+- **Scripts** (from the backend folder):
+  - `python -m scripts.photo_retention --dry-run` lists photos past their period; without `--dry-run` deletes them now.
+  - `python -m scripts.strip_exif --dry-run` counts stored photos that still carry metadata; without `--dry-run`
+    cleans them (one-time, for photos uploaded before 2026-12-04; back up `storage/photos` first).
+- **Player-facing text:** `docs/privacy-notice.md` (what we store, why, how long, rights under Law 94-V).
 
 ## Doskaz handoff
 
@@ -351,7 +376,7 @@ Photos are only served to logged-in staff.
 |---|---|
 | `players` | `id`, `display_name`, `currency_balance`, `level` (legacy), `xp`, `xp_booster_multiplier`, `xp_booster_expires_at`, `current_streak`, `last_active_date` (Almaty date), `streak_freeze_count`, `created_at` |
 | `cards` | `id`, `lat`, `lng`, `location` (PostGIS point, computed), `rarity`, `base_reward`, `bonus_reward`, `status` (`active`/`claimed`/`submitted`/`inactive`), `claimed_by_player_id`, `claimed_at`, `spot_id`, `respawn_at`, `meme_id` |
-| `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `created_at` |
+| `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `handoff_at`, `photo_deleted_at`, `created_at` |
 | `zones` | `id`, `name`, `kind`, `area` (PostGIS geometry), `is_active`, `created_at` |
 | `spots` | `id`, `name`, `lat`, `lng`, `location` (computed), `is_active`, `created_at` |
 | `memes` | `id`, `name`, `rarity`, `source` (where the picture is from / rights holder), `image_path`, `is_active`, `created_at`, `updated_at` |
@@ -445,10 +470,13 @@ app/
   security.py        staff-site security: headers/CSP, CSRF, login rate limit, audit log
   handoff.py         sending a submission to doskaz
   doskaz_client.py   HTTP client for doskaz.kz
-  memes.py           meme picture checks/conversion (Pillow), picking a meme for a new card
+  images.py          shared upload checks: is it a picture, turn upright, drop metadata (Pillow)
+  photos.py          hunt photos: clean JPEG on upload, safe file deletion
+  retention.py       photo retention rules and the hourly deletion job
+  memes.py           meme picture conversion to WebP, picking a meme for a new card
   timeutil.py        UTC storage / Almaty display helpers
 alembic/             database migrations
-scripts/             create_staff.py
-docs/                phase-guide.md (build history)
+scripts/             create_staff.py, photo_retention.py, strip_exif.py
+docs/                phase-guide.md (build history), privacy-notice.md (player-facing data text)
 STATUS.md            current state of the backend
 ```

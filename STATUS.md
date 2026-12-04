@@ -1,7 +1,7 @@
 # Status — Backend
 
 Last updated: 2026-12-04
-Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `e6a547b` (deployed 2026-11-26) as the systemd service `memehunter`
+Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `4c5cab5` (deployed 2026-12-04) as the systemd service `memehunter`
 
 ## Implemented and working
 
@@ -15,8 +15,12 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `e6a54
 - Zones (PostGIS): `play_area` (cards only inside it, currently the KBTU campus) and `restricted`/`dangerous` (no cards inside); enforced in nearby, claim and admin card creation
 - Admin API (admin login on the staff site or `X-Admin-Key`): create/list/deactivate zones, create cards, spots
 - Staff web pages (`/staff`): login (admin and volunteer roles), review queue, review screen with photo, map, distance and 6-group accessibility form, accept/reject with reason
+- Staff site security (deployed 2026-12-04): login rate limit (5 failures / 15 min), CSRF tokens, security headers with CSP, `staff_actions` audit log with the real client IP, `/docs` off on the server, staff passwords at least 12 characters
+- Staff "Game" section for admins (deployed 2026-12-04): map of zones, spots and cards with drawing/placing/turning off; `GET /admin/cards`, `POST /admin/cards/{id}/deactivate`
+- Meme library (deployed 2026-12-04): admin page "Game → Memes", cards get a meme of their rarity, public `GET /memes` and `GET /memes/{id}/image`, `meme_id`/`meme_image_url` in nearby, claim and collection
+- Volunteer accounts: see Submissions only (no Game section) and may send accepted submissions to doskaz (checked on the server 2026-12-04)
 - Doskaz handoff: automatic sending switched off; volunteers and admins send selected accepted submissions with a button
-- Database migrations with Alembic (revisions 0001–0007 on the server, 0008 on `feature/staff-security`)
+- Database migrations with Alembic (revisions 0001–0009 on the server)
 - HTTPS through nginx; the app listens on 127.0.0.1 only
 - Server hardened (2026-12-03): firewall (22/80/443 only), Postgres bound to localhost, SSH key-only + fail2ban, plain-HTTP nginx catch-all removed, system updates, nightly database backups (14 days)
 - The app runs as a systemd service and the database container restarts automatically; both come back after a server reboot (checked 2026-11-26)
@@ -24,20 +28,12 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `e6a54
 
 ## In progress
 
-- Branch `feature/staff-security` (tested locally, not deployed): login rate limit (5 failures / 15 min → 15-min lock),
-  CSRF tokens on staff forms, security headers with CSP, `staff_actions` audit log (migration 0008), volunteers may
-  send to doskaz, admin API also accepts an admin staff login, `/docs` off on the server (`DOCS_ENABLED=false`),
-  staff passwords at least 12 characters
-- Branch `feature/game-admin` (on top of staff-security, tested locally, not deployed): staff "Game" section for
-  admins (`/staff/game`): map with zones, spots and cards; draw zones, place spots and cards by clicking, turn them
-  off; lists under the map. New `GET /admin/cards`, `POST /admin/cards/{id}/deactivate`; new cards near a spot become
-  its slots and get the rarity's coins; admin API changes need the CSRF token with a staff login and are audit-logged
-- Branch `feature/memes` (on top of game-admin, tested locally, not deployed): meme library (migration 0009, new
-  dependency Pillow). Admin page "Game → Memes" (add, edit, replace picture, turn off/on, record the source/rights
-  holder; uploads checked, resized to 1024 px, metadata removed, stored as WebP). New cards get a random active meme
-  of their rarity (`cards.meme_id`); public `GET /memes` (with `library_version`) and `GET /memes/{id}/image`;
-  `meme_id`/`meme_image_url` added to nearby, claim and collection
-- Next: deploy staff-security + game-admin + memes together
+- Branch `feature/data-protection` (tested locally, not deployed): hunt photos re-saved without metadata on upload
+  (no GPS/phone/time; non-pictures rejected with 400); photo retention job (rejected 14 d, sent to doskaz 30 d,
+  accepted 90 d; migration 0010 adds `handoff_at`, `photo_deleted_at`); staff pages show deleted photos and block
+  sending them; scripts `photo_retention` and `strip_exif`; player-facing text `docs/privacy-notice.md` (has [TO FILL]
+  items: operator name, contact e-mail, age wording)
+- Next: deploy data-protection (run `strip_exif` and `photo_retention --dry-run` on the server first)
 
 ## Known gaps / not implemented yet
 
@@ -52,13 +48,16 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `e6a54
 - No stats page; no automatic doskaz review-status feedback
 - Doskaz token is copied by hand and expires
 - **Data is stored in France (Kamatera EU-FR)**: Kazakhstan's personal data law requires storage inside Kazakhstan; acceptable for the diploma beta, a Kazakhstan host is needed for a real launch
-- No automatic photo deletion and no EXIF stripping yet (planned)
+- Player age is not collected yet (planned: `birth_year`, decision on minors after reading the law)
+- No way for a player to delete their own account (needs player authentication first); deletion requests are handled by hand
+- Staff CSS/JS have no cache-busting: after a deploy, browsers may show the old style until a hard reload
 - iOS: backend-side nothing blocks it (HTTPS meets App Transport Security)
 
 ## Recent changes
 
-1. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
-2. `2f13ba8` Daily streak and streak freeze
-3. `f0ae866` Spots, 30-minute claim timeout and card respawn
-4. `b5ad768` XP, ranks, XP booster, leaderboard and collection
-5. `8d2c98d` README rewritten as API/ops reference; STATUS.md added
+1. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
+2. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
+3. `2f13ba8` Daily streak and streak freeze
+4. `f0ae866` Spots, 30-minute claim timeout and card respawn
+5. `b5ad768` XP, ranks, XP booster, leaderboard and collection
+6. `8d2c98d` README rewritten as API/ops reference; STATUS.md added

@@ -132,7 +132,7 @@ async def review_page(
         "next_id": await next_pending_id(db, exclude_id=sub.id), "pending_left": pending_left,
         "photo_count": len(photo_paths(sub)),
         "can_send": sub.review_status == "accepted"
-                    and sub.handoff_status in ("held", "failed"),
+                    and sub.handoff_status in ("held", "failed") and bool(photo_paths(sub)),
         "default_category": DOSKAZ_DEFAULT_CATEGORY,
         "doskaz_result": request.query_params.get("doskaz"),
     })
@@ -182,6 +182,8 @@ async def send_submission_to_doskaz(
         raise HTTPException(status_code=404, detail="Submission not found")
     if sub.review_status != "accepted" or sub.handoff_status not in ("held", "failed"):
         raise HTTPException(status_code=400, detail="Only accepted submissions that were not sent yet")
+    if not photo_paths(sub):
+        raise HTTPException(status_code=400, detail="The photo of this submission was already deleted")
     if not name.strip():
         raise HTTPException(status_code=400, detail="Object name is required")
 
@@ -193,6 +195,8 @@ async def send_submission_to_doskaz(
         point=[sub.lat, sub.lng],
         category_id=category_id,
     )
+    if sub.handoff_status == "sent":
+        sub.handoff_at = utcnow_naive()  # the 30-day photo retention counts from here
     log_action(db, request, "send_to_doskaz", staff=staff, submission_id=sub.id,
                details={"result": sub.handoff_status, "name": name.strip(), "category_id": category_id})
     await db.commit()

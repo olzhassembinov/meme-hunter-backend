@@ -10,6 +10,11 @@ class Settings(BaseSettings):
     session_secret: str  # signs the staff login cookie; generate with: python -c "import secrets; print(secrets.token_hex(32))"
     session_https_only: bool = False  # set to true on the server (HTTPS), keep false for local http
     docs_enabled: bool = True  # /docs and /openapi.json; set DOCS_ENABLED=false on the server
+    # Photo retention (app/retention.py): days a hunt photo is kept after the staff decision
+    photo_retention_enabled: bool = True
+    photo_retention_rejected_days: int = 14
+    photo_retention_sent_days: int = 30
+    photo_retention_accepted_days: int = 90
 
     class Config:
         env_file = ".env"

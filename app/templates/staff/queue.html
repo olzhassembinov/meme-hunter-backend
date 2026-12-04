@@ -11,7 +11,11 @@
 <div class="card list">
   {% for r in rows %}
   <a class="row" href="/staff/submissions/{{ r.sub.id }}">
+    {% if r.sub.photo_path %}
     <img class="thumb" src="/staff/photos/{{ r.sub.id }}" alt="" loading="lazy">
+    {% else %}
+    <div class="thumb thumb-empty" title="Photo deleted">no photo</div>
+    {% endif %}
     <div class="meta">
       <div><strong>{{ r.card.rarity | capitalize if r.card else 'No card' }}</strong> · player {{ r.player_short }}</div>
       <div class="muted">Sent {{ r.sub.created_at | local }}
