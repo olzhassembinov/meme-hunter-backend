@@ -20,14 +20,17 @@
       </div>
 
       <form id="zone-form" class="tool" hidden>
-        <p class="small muted">Click the map to add corners (at least 3). Then save.</p>
+        <p class="small muted">Click the map to add corners (at least 3), or type them below. Then save.</p>
         <label>Name <input name="name" required maxlength="80"></label>
         <label>Kind
           <select name="kind">
             {% for k in zone_kinds %}<option value="{{ k }}">{{ k.replace('_', ' ') }}</option>{% endfor %}
           </select>
         </label>
-        <p class="small" id="zone-points">0 corners</p>
+        <label>Corners, one per line: latitude, longitude
+          <textarea name="corners" rows="5" spellcheck="false" placeholder="43.25560, 76.94310"></textarea>
+        </label>
+        <p class="small" id="zone-points" aria-live="polite">0 corners</p>
         <div class="actions">
           <button type="button" id="zone-undo">Undo corner</button>
           <button type="submit" class="primary">Save zone</button>
@@ -36,21 +39,27 @@
       </form>
 
       <form id="spot-form" class="tool" hidden>
-        <p class="small muted">Click the map where the spot is. Cards within 15 m become its slots.</p>
+        <p class="small muted">Click the map where the spot is, or type its position. Cards within 15 m become its slots.</p>
         <label>Name <input name="name" required maxlength="80"></label>
-        <p class="small point-label">No point chosen</p>
+        <div class="coords">
+          <label>Latitude <input name="lat" inputmode="decimal" required placeholder="43.25560"></label>
+          <label>Longitude <input name="lng" inputmode="decimal" required placeholder="76.94310"></label>
+        </div>
         <div class="actions"><button type="submit" class="primary">Save spot</button></div>
         <button type="button" class="link cancel">Cancel</button>
       </form>
 
       <form id="card-form" class="tool" hidden>
-        <p class="small muted">Click the map where the card should be. Near a spot (15 m) it becomes that spot's slot.</p>
+        <p class="small muted">Click the map where the card should be, or type its position. Near a spot (15 m) it becomes that spot's slot.</p>
         <label>Rarity
           <select name="rarity">
             {% for r in rarities %}<option value="{{ r }}">{{ r }} · {{ coins[r] }} coins</option>{% endfor %}
           </select>
         </label>
-        <p class="small point-label">No point chosen</p>
+        <div class="coords">
+          <label>Latitude <input name="lat" inputmode="decimal" required placeholder="43.25560"></label>
+          <label>Longitude <input name="lng" inputmode="decimal" required placeholder="76.94310"></label>
+        </div>
         <div class="actions"><button type="submit" class="primary">Save card</button></div>
         <button type="button" class="link cancel">Cancel</button>
       </form>
@@ -75,16 +84,16 @@
 <div class="lists">
   <section class="card list-card" aria-labelledby="zones-h">
     <h2 id="zones-h">Zones <span class="count" id="zones-count"></span></h2>
-    <table><thead><tr><th>Name</th><th>Kind</th><th></th></tr></thead><tbody id="zones-body"></tbody></table>
+    <table><thead><tr><th>Name</th><th>Kind</th><th><span class="visually-hidden">Actions</span></th></tr></thead><tbody id="zones-body"></tbody></table>
   </section>
   <section class="card list-card" aria-labelledby="spots-h">
     <h2 id="spots-h">Spots <span class="count" id="spots-count"></span></h2>
-    <table><thead><tr><th>Name</th><th>Photos</th><th>Need</th><th>Cards (active / claimed / respawning)</th><th></th></tr></thead>
+    <table><thead><tr><th>Name</th><th>Photos</th><th>Need</th><th>Cards (active / claimed / respawning)</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
       <tbody id="spots-body"></tbody></table>
   </section>
   <section class="card list-card" aria-labelledby="cards-h">
     <h2 id="cards-h">Cards on the map <span class="count" id="cards-count"></span></h2>
-    <table><thead><tr><th>Rarity</th><th>Status</th><th>Spot</th><th>Position</th><th></th></tr></thead>
+    <table><thead><tr><th>Rarity</th><th>Status</th><th>Spot</th><th>Position</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
       <tbody id="cards-body"></tbody></table>
   </section>
 </div>

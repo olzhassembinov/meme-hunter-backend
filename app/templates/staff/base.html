@@ -8,6 +8,7 @@
   {% block head %}{% endblock %}
 </head>
 <body>
+  <a class="skip" href="#content">Skip to content</a>
   <header class="topbar">
     <a class="brand" href="/staff">Meme Hunter <span>staff</span></a>
     {% if staff %}
@@ -24,7 +25,7 @@
     </div>
     {% endif %}
   </header>
-  <main>{% block content %}{% endblock %}</main>
+  <main id="content" tabindex="-1">{% block content %}{% endblock %}</main>
   {% block scripts %}{% endblock %}
 </body>
 </html>

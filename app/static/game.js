@@ -22,8 +22,8 @@
   const draft = L.layerGroup().addTo(map);
   let data = { zones: [], spots: [], cards: [] };
   let mode = null;        // null, "zone", "spot" or "card"
-  let corners = [];       // zone being drawn: [lat, lng] pairs
-  let pickedPoint = null; // spot or card position: [lat, lng]
+  // The forms are the source of truth: clicking the map only fills them in, so everything can also be typed
+  // with the keyboard (WCAG 2.1.1). Zone corners live in a textarea, spot/card positions in lat/lng inputs.
   let fitted = false;
 
   // ---------- helpers ----------
@@ -66,6 +66,29 @@
   }
 
   function fmt(n) { return Number(n).toFixed(6); }
+
+  function validPoint(lat, lng) {
+    return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+  }
+
+  // "43.2556, 76.9431" or "43.2556 76.9431" -> [43.2556, 76.9431], or null
+  function parsePoint(text) {
+    const parts = String(text).trim().split(/[\s,;]+/).filter(Boolean).map(Number);
+    return parts.length === 2 && validPoint(parts[0], parts[1]) ? parts : null;
+  }
+
+  function readCorners() {
+    const lines = forms.zone.elements.corners.value.split("\n").map((l) => l.trim()).filter(Boolean);
+    const points = lines.map(parsePoint);
+    const bad = points.findIndex((p) => p === null);
+    return { points: points.filter(Boolean), badLine: bad === -1 ? null : bad + 1 };
+  }
+
+  function readPoint(form) {
+    const lat = parseFloat(String(form.elements.lat.value).replace(",", "."));
+    const lng = parseFloat(String(form.elements.lng.value).replace(",", "."));
+    return validPoint(lat, lng) ? [lat, lng] : null;
+  }
 
   // ---------- loading and drawing ----------
   async function load() {
@@ -178,13 +201,12 @@
   function setMode(next) {
     mode = next;
     map.closePopup();
-    corners = [];
-    pickedPoint = null;
     draft.clearLayers();
+    forms.zone.elements.corners.value = "";
+    [forms.spot, forms.card].forEach((f) => { f.elements.lat.value = ""; f.elements.lng.value = ""; });
     Object.entries(forms).forEach(([k, f]) => { f.hidden = k !== next; });
     modeButtons.forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === next)));
     document.getElementById("game-map").classList.toggle("picking", !!next);
-    document.querySelectorAll(".point-label").forEach((p) => { p.textContent = "No point chosen"; });
     updateCorners();
     if (next) forms[next].querySelector("input, select").focus();
   }
@@ -194,7 +216,9 @@
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && mode) setMode(null); });
 
   function updateCorners() {
-    document.getElementById("zone-points").textContent = corners.length + (corners.length === 1 ? " corner" : " corners");
+    const { points: corners, badLine } = readCorners();
+    document.getElementById("zone-points").textContent = corners.length + (corners.length === 1 ? " corner" : " corners") +
+      (badLine ? ` · line ${badLine} is not "latitude, longitude"` : "");
     if (mode !== "zone") return;
     draft.clearLayers();
     const style = ZONE_STYLE[forms.zone.elements.kind.value] || {};
@@ -203,25 +227,46 @@
     corners.forEach((c) => draft.addLayer(L.circleMarker(c, { radius: 4, color: style.color || "#333", fillOpacity: 1 })));
   }
   forms.zone.elements.kind.addEventListener("change", updateCorners);
-  document.getElementById("zone-undo").addEventListener("click", () => { corners.pop(); updateCorners(); });
+  forms.zone.elements.corners.addEventListener("input", updateCorners);
+  document.getElementById("zone-undo").addEventListener("click", () => {
+    const area = forms.zone.elements.corners;
+    const lines = area.value.split("\n").filter((l) => l.trim());
+    lines.pop();
+    area.value = lines.join("\n");
+    updateCorners();
+  });
+
+  function drawPickedPoint() {
+    if (mode !== "spot" && mode !== "card") return;
+    draft.clearLayers();
+    const p = readPoint(forms[mode]);
+    if (!p) return;
+    draft.addLayer(L.circleMarker(p, { radius: mode === "spot" ? 11 : 6, color: "#2f5bd3", weight: 3, fillOpacity: 0.3 }));
+    if (mode === "spot") draft.addLayer(L.circle(p, { radius: 15, color: "#2f5bd3", weight: 1, fillOpacity: 0.05 }));
+  }
+  [forms.spot, forms.card].forEach((f) => {
+    f.elements.lat.addEventListener("input", drawPickedPoint);
+    f.elements.lng.addEventListener("input", drawPickedPoint);
+  });
 
   map.on("click", (e) => {
     const p = [e.latlng.lat, e.latlng.lng];
     if (mode === "zone") {
-      corners.push(p);
+      const area = forms.zone.elements.corners;
+      area.value = (area.value.trim() ? area.value.trim() + "\n" : "") + `${fmt(p[0])}, ${fmt(p[1])}`;
       updateCorners();
     } else if (mode === "spot" || mode === "card") {
-      pickedPoint = p;
-      draft.clearLayers();
-      draft.addLayer(L.circleMarker(p, { radius: mode === "spot" ? 11 : 6, color: "#2f5bd3", weight: 3, fillOpacity: 0.3 }));
-      if (mode === "spot") draft.addLayer(L.circle(p, { radius: 15, color: "#2f5bd3", weight: 1, fillOpacity: 0.05 }));
-      forms[mode].querySelector(".point-label").textContent = `Point: ${fmt(p[0])}, ${fmt(p[1])}`;
+      forms[mode].elements.lat.value = fmt(p[0]);
+      forms[mode].elements.lng.value = fmt(p[1]);
+      drawPickedPoint();
     }
   });
 
   forms.zone.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (corners.length < 3) return say("Add at least 3 corners on the map.", true);
+    const { points: corners, badLine } = readCorners();
+    if (badLine) return say(`Corner line ${badLine} is not "latitude, longitude".`, true);
+    if (corners.length < 3) return say("Add at least 3 corners: click the map or type them.", true);
     const ring = corners.map(([lat, lng]) => [lng, lat]);
     ring.push(ring[0]);
     const f = forms.zone.elements;
@@ -238,10 +283,11 @@
 
   forms.spot.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!pickedPoint) return say("Click the map to choose the spot position.", true);
+    const point = readPoint(forms.spot);
+    if (!point) return say("Enter a valid latitude and longitude, or click the map.", true);
     const f = forms.spot.elements;
     try {
-      const r = await api("POST", "/admin/spots", { name: f.name.value.trim(), lat: pickedPoint[0], lng: pickedPoint[1] });
+      const r = await api("POST", "/admin/spots", { name: f.name.value.trim(), lat: point[0], lng: point[1] });
       say(`Spot "${r.name}" saved, ${r.cards_linked} existing card(s) linked.`);
       f.name.value = "";
       setMode(null);
@@ -251,13 +297,14 @@
 
   forms.card.addEventListener("submit", async (e) => {
     e.preventDefault();
-    if (!pickedPoint) return say("Click the map to choose the card position.", true);
+    const point = readPoint(forms.card);
+    if (!point) return say("Enter a valid latitude and longitude, or click the map.", true);
     try {
-      const r = await api("POST", "/admin/cards", { lat: pickedPoint[0], lng: pickedPoint[1], rarity: forms.card.elements.rarity.value });
+      const r = await api("POST", "/admin/cards", { lat: point[0], lng: point[1], rarity: forms.card.elements.rarity.value });
       say(`${r.rarity} card saved` + (r.spot_id ? ` as a slot of spot "${spotName(r.spot_id)}".` : "."));
-      pickedPoint = null;
+      forms.card.elements.lat.value = "";
+      forms.card.elements.lng.value = "";
       draft.clearLayers();
-      forms.card.querySelector(".point-label").textContent = "No point chosen";
       await load();
     } catch (err) { say(err.message, true); }
   });

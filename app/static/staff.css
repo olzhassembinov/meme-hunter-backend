@@ -1,10 +1,12 @@
 :root {
   --bg: #f6f6f4; --surface: #ffffff; --text: #1f1f1d; --muted: #6b6a66; --border: #dddcd6;
   --accent: #2f5bd3; --danger: #b3261e; --success: #1f7a4d; --radius: 10px;
+  --on-accent: #ffffff; /* text on accent/danger/success buttons */
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #18181a; --surface: #222225; --text: #ececea; --muted: #a3a29d; --border: #38383c;
-          --accent: #7d9cf2; --danger: #f08a83; --success: #6fcf9c; }
+          --accent: #7d9cf2; --danger: #f08a83; --success: #6fcf9c;
+          --on-accent: #111113; /* light buttons in dark mode need dark text (WCAG 1.4.3) */ }
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--text);
@@ -25,10 +27,10 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 button { font: inherit; cursor: pointer; border-radius: 8px; padding: 9px 16px; border: 1px solid var(--border);
          background: var(--surface); color: var(--text); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
-button.success { background: var(--success); border-color: var(--success); color: #fff; }
-button.link { border: 0; background: none; padding: 0; color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+button.danger { background: var(--danger); border-color: var(--danger); color: var(--on-accent); }
+button.success { background: var(--success); border-color: var(--success); color: var(--on-accent); }
+button.link { border: 0; background: none; padding: 2px 0; min-height: 24px; color: var(--accent); }
 .error { color: var(--danger); margin: 0; }
 
 /* Queue */
@@ -92,7 +94,7 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
 #game-map.picking .leaflet-interactive { pointer-events: none; } /* clicks go to the map while adding */
 .modes { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
 .modes button { flex: 1; padding: 8px 10px; font-size: 14px; }
-.modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .tool { display: flex; flex-direction: column; gap: 10px; margin: 0; }
 .tool[hidden] { display: none; }
 .tool p { margin: 0; }
@@ -131,8 +133,24 @@ form.card { display: flex; flex-direction: column; gap: 12px; }
 .meme img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--bg); border-radius: 8px; }
 .meme h3 { font-size: 16px; margin: 4px 0 0; }
 .meme p { margin: 0; }
-.meme.off { opacity: .6; }
+.meme.off { border-style: dashed; }
+.meme.off img { opacity: .45; } /* only the picture is dimmed; text keeps full contrast */
 .meme details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 .meme details form { margin-top: 10px; }
 .meme form { margin: 0; }
 button:disabled { opacity: .5; cursor: not-allowed; }
+
+/* Accessibility (WCAG 2.2 AA) */
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; padding: 0; margin: -1px;
+                   overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+a:focus-visible, button:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.row:focus-visible { outline-offset: -3px; }
+main[tabindex]:focus, main[tabindex]:focus-visible { outline: none; } /* skip-link target, not a control */
+.skip { position: absolute; left: 12px; top: -60px; z-index: 2000; padding: 8px 14px; border-radius: 8px;
+        background: var(--accent); color: var(--on-accent); text-decoration: none; font-weight: 600; }
+.skip:focus { top: 12px; }
+p a, dd a, li a { text-decoration: underline; }
+.coords { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.coords input { width: 100%; min-width: 0; }
+textarea[name="corners"] { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }

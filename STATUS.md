@@ -28,12 +28,15 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `4c5ca
 
 ## In progress
 
-- Branch `feature/data-protection` (tested locally, not deployed): hunt photos re-saved without metadata on upload
+- Branch `feature/data-protection` (merged into `dev`, deploy in progress 2026-12-04): hunt photos re-saved without metadata on upload
   (no GPS/phone/time; non-pictures rejected with 400); photo retention job (rejected 14 d, sent to doskaz 30 d,
   accepted 90 d; migration 0010 adds `handoff_at`, `photo_deleted_at`); staff pages show deleted photos and block
   sending them; scripts `photo_retention` and `strip_exif`; player-facing text `docs/privacy-notice.md` (has [TO FILL]
   items: operator name, contact e-mail, age wording)
-- Next: deploy data-protection (run `strip_exif` and `photo_retention --dry-run` on the server first)
+- Branch `feature/accessibility` (tested locally, not deployed): staff pages pass axe-core WCAG 2.2 AA checks with 0
+  violations in light and dark mode; Game map usable by keyboard (typed coordinates and zone corners); focus ring,
+  skip link, headings, dark-mode button contrast, ⚠ for far submissions
+- Next: deploy accessibility
 
 ## Known gaps / not implemented yet
 
