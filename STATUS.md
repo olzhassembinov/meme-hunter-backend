@@ -33,7 +33,9 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `0471f
 
 ## In progress
 
-- Nothing in progress. Next: the two algorithms below (designed for the thesis, implementation later)
+- Branch `feature/meme-png` (tested locally): meme pictures also as PNG (`?format=png`, fields `image_url_png` /
+  `meme_image_url_png`) because Unity cannot decode WebP
+- Next: the two algorithms below (designed for the thesis, implementation later)
 
 ## Planned, not implemented yet
 

@@ -142,6 +142,7 @@ async def get_collection(player_id: uuid.UUID, db: AsyncSession = Depends(get_db
             "meme_id": card.meme_id,
             "meme_name": meme.name if meme else None,
             "meme_image_url": image_url(meme),
+            "meme_image_url_png": image_url(meme, "png"),
         })
     return {"total": len(cards), "by_rarity": by_rarity, "cards": cards}
 
