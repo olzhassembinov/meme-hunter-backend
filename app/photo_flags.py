@@ -3,16 +3,19 @@
 Three checks, run in the background after an upload (and hourly for anything missed):
   faces            - YuNet face detector (OpenCV). Only counts faces; nothing identifies a person and no face data
                      is stored, so this is detection, not biometric identification.
-  plates           - OpenCV's Haar cascade for (Russian-format) number plates; KZ plates have the same shape.
+  plates           - YOLOv9-tiny number-plate detector (open-image-models, MIT), trained on plates of many
+                     countries; finds plates at an angle and does not confuse them with shop signs.
   near_restricted  - the photo was taken within RESTRICTED_FLAG_RADIUS_M of an active "restricted" zone.
 
 A flag never rejects anything by itself: it is a hint for the volunteer, who decides.
 The result is stored in submissions.flags, e.g.
-  {"version": 1, "faces": 1, "plates": 0, "near_restricted": {"zone": "Military unit", "meters": 120}}
+  {"version": 2, "faces": 1, "plates": 0, "near_restricted": {"zone": "Military unit", "meters": 120}}
 "faces"/"plates" are null when that check could not run (model file missing or photo already deleted).
+Both model files live in storage/models/ (not in git); README "Photo privacy and retention" has the download commands.
 """
 import asyncio
 import logging
+import threading
 from pathlib import Path
 
 from sqlalchemy import cast, func, select
@@ -26,13 +29,21 @@ from .zones import point
 
 log = logging.getLogger("photo_flags")
 
-FLAGS_VERSION = 1
-FACE_MODEL = Path("storage/models/face_detection_yunet_2023mar.onnx")
+FLAGS_VERSION = 2
+MODEL_DIR = Path("storage/models")
+FACE_MODEL = MODEL_DIR / "face_detection_yunet_2023mar.onnx"
 FACE_MODEL_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
                   "face_detection_yunet/face_detection_yunet_2023mar.onnx")
-FACE_MIN_SCORE = 0.8   # YuNet confidence; lower finds more faces but also more false ones
-PLATE_MIN_NEIGHBORS = 8  # higher = fewer false plates (tactile tiles and brick patterns can look plate-like)
+PLATE_MODEL = MODEL_DIR / "yolo-v9-t-640-license-plates-end2end.onnx"
+PLATE_MODEL_URL = ("https://github.com/ankandrew/open-image-models/releases/download/assets/"
+                   "yolo-v9-t-640-license-plates-end2end.onnx")
+# Flag thresholds come from .env (FACE_FLAG_MIN_SCORE, PLATE_FLAG_MIN_SCORE), so they can be tuned without a deploy.
+# 0.8 for faces missed a face seen through glass with glare, hence the lower default of 0.6.
+SCAN_SCORE = 0.3       # lowest score collected at all, so `check_photos --explain` can show near misses
 WORK_SIDE = 1280       # photos are scaled down to this longest side before checking (speed on a 1-core server)
+
+_plate_detector = None
+_plate_lock = threading.Lock()
 
 
 def _load_scaled(path: str):
@@ -47,35 +58,80 @@ def _load_scaled(path: str):
     return img
 
 
-def _count_faces(img) -> int | None:
+def _face_scores(img) -> list[float] | None:
     import cv2
     if not FACE_MODEL.is_file():
         return None
     h, w = img.shape[:2]
-    detector = cv2.FaceDetectorYN.create(str(FACE_MODEL), "", (w, h), score_threshold=FACE_MIN_SCORE)
+    detector = cv2.FaceDetectorYN.create(str(FACE_MODEL), "", (w, h), score_threshold=SCAN_SCORE)
     _, faces = detector.detect(img)
-    return 0 if faces is None else len(faces)
+    return [] if faces is None else sorted((float(f[-1]) for f in faces), reverse=True)
 
 
-def _count_plates(img) -> int:
-    import cv2
-    cascade = cv2.CascadeClassifier(cv2.data.haarcascades + "haarcascade_russian_plate_number.xml")
-    gray = cv2.equalizeHist(cv2.cvtColor(img, cv2.COLOR_BGR2GRAY))
-    found = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=PLATE_MIN_NEIGHBORS, minSize=(48, 14))
-    # a number plate is a wide rectangle: drop square-ish hits
-    return sum(1 for (_, _, w, h) in found if 2.0 <= w / h <= 6.5)
+def _get_plate_detector():
+    """Loaded once and reused; one thread for inference so the small server stays responsive."""
+    global _plate_detector
+    if _plate_detector is None:
+        import onnxruntime as ort
+        from open_image_models import create_detector
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = 1
+        opts.inter_op_num_threads = 1
+        _plate_detector = create_detector(str(PLATE_MODEL), backend="yolo_v9", class_labels=["License Plate"],
+                                          conf_thresh=SCAN_SCORE, providers=["CPUExecutionProvider"],
+                                          sess_options=opts)
+    return _plate_detector
 
 
-def check_image(path: str) -> dict:
-    """Runs the picture checks on one stored photo (CPU work, call it in a thread)."""
+def _iou(a, b) -> float:
+    x1, y1, x2, y2 = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
+    inter = max(0, x2 - x1) * max(0, y2 - y1)
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union else 0.0
+
+
+def _plate_scores(img) -> list[float] | None:
+    """Plates in parking photos are small, and the model sees the picture at 640 px. So it looks at the whole
+    photo and at four overlapping quarters (each seen at double detail), then merges boxes found twice."""
+    if not PLATE_MODEL.is_file():
+        return None
+    h, w = img.shape[:2]
+    tw, th = int(w * 0.6), int(h * 0.6)
+    views = [(0, 0, img)] + [(x, y, img[y:y + th, x:x + tw]) for x in (0, w - tw) for y in (0, h - th)]
+    boxes = []  # (score, x1, y1, x2, y2) in full-image pixels
+    with _plate_lock:  # one shared ONNX session
+        detector = _get_plate_detector()
+        for ox, oy, view in views:
+            for d in detector.predict(view):
+                b = d.bounding_box
+                boxes.append((float(d.confidence), b.x1 + ox, b.y1 + oy, b.x2 + ox, b.y2 + oy))
+    kept = []
+    for box in sorted(boxes, reverse=True):
+        if all(_iou(box[1:], k[1:]) < 0.3 for k in kept):
+            kept.append(box)
+    return [k[0] for k in kept]
+
+
+def scan_image(path: str) -> dict:
+    """Raw detector scores for one stored photo (CPU work, call it in a thread)."""
     try:
         img = _load_scaled(path) if path and Path(path).is_file() else None
         if img is None:
-            return {"faces": None, "plates": None}
-        return {"faces": _count_faces(img), "plates": _count_plates(img)}
+            return {"face_scores": None, "plate_scores": None}
+        return {"face_scores": _face_scores(img), "plate_scores": _plate_scores(img)}
     except Exception:  # a broken file or model must not stop the other submissions from being checked
         log.exception("photo check failed for %s", path)
-        return {"faces": None, "plates": None}
+        return {"face_scores": None, "plate_scores": None}
+
+
+def _count(scores: list[float] | None, minimum: float) -> int | None:
+    return None if scores is None else sum(1 for s in scores if s >= minimum)
+
+
+def check_image(path: str) -> dict:
+    scores = scan_image(path)
+    return {"faces": _count(scores["face_scores"], settings.face_flag_min_score),
+            "plates": _count(scores["plate_scores"], settings.plate_flag_min_score)}
 
 
 async def nearest_restricted(db: AsyncSession, lat: float, lng: float) -> dict | None:

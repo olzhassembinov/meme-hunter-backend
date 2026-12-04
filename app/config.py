@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     # Photo warning flags (app/photo_flags.py)
     photo_flags_enabled: bool = True
     restricted_flag_radius_m: int = 300  # flag photos taken this close to a restricted zone
+    face_flag_min_score: float = 0.6     # YuNet confidence needed for a "face" flag
+    plate_flag_min_score: float = 0.4    # plate detector confidence needed for a "number plate" flag
 
     class Config:
         env_file = ".env"

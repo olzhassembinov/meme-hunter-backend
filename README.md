@@ -383,21 +383,26 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
 - **Warning flags** (`app/photo_flags.py`): after each upload a background check marks photos that are probably
   unsuitable; staff see a yellow box above the photo and a ⚠ chip in the queue. Nothing is rejected automatically.
 
-  | Flag | How | Notes |
+  | Flag | How | Threshold (`.env`) |
   |---|---|---|
-  | faces | OpenCV YuNet face detector (score ≥ 0.8) | only counts faces, no identification, no face data stored |
-  | number plates | OpenCV Haar cascade for Russian-format plates (same shape as KZ), wide boxes only | rough; tune `PLATE_MIN_NEIGHBORS` |
-  | near restricted zone | PostGIS `ST_DWithin` to active `restricted` zones | radius `RESTRICTED_FLAG_RADIUS_M` (300 m) |
+  | faces | OpenCV YuNet face detector; only counts faces, no identification, no face data stored | `FACE_FLAG_MIN_SCORE` (0.6) |
+  | number plates | YOLOv9-tiny plate detector (`open-image-models`, MIT, ONNX Runtime) on the whole photo and four overlapping quarters, so small plates in parking photos are found | `PLATE_FLAG_MIN_SCORE` (0.4) |
+  | near restricted zone | PostGIS `ST_DWithin` to active `restricted` zones | `RESTRICTED_FLAG_RADIUS_M` (300 m) |
 
   Result in `submissions.flags` (JSON, null = not checked yet). Photos are scaled to 1280 px for the check (about
-  0.25 s each on one core). Missed photos are picked up by the hourly job (50 at a time); `PHOTO_FLAGS_ENABLED=false`
-  turns the checks off. The face model is not in git: download it once into `storage/models/`:
+  0.5–1 s each on one core, after the player's response). Missed photos are picked up by the hourly job (50 at a time);
+  `PHOTO_FLAGS_ENABLED=false` turns the checks off. The two model files are not in git: download them once into
+  `storage/models/`:
   ```bash
-  mkdir -p storage/models && curl -L -o storage/models/face_detection_yunet_2023mar.onnx \
+  mkdir -p storage/models
+  curl -L -o storage/models/face_detection_yunet_2023mar.onnx \
     https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+  curl -L -o storage/models/yolo-v9-t-640-license-plates-end2end.onnx \
+    https://github.com/ankandrew/open-image-models/releases/download/assets/yolo-v9-t-640-license-plates-end2end.onnx
   ```
-  Without it faces are skipped (`faces: null`). `python -m scripts.check_photos [--all]` checks stored photos and
-  prints the flagged ones.
+  A missing model only skips its check (`faces`/`plates`: null). `python -m scripts.check_photos` checks unchecked
+  photos, `--all` re-checks every photo, `--explain` prints the raw detector scores of every photo without saving
+  anything (use it to choose the thresholds).
 - **Player-facing text:** `docs/privacy-notice.md` (what we store, why, how long, rights under Law 94-V).
 
 ## Doskaz handoff
