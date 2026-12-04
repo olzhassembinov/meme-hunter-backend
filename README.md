@@ -53,15 +53,41 @@ Conventions:
 ### `GET /health`
 Liveness check. → `200 {"status": "ok"}`
 
+### `GET /privacy-notice`
+The consent text, read from `docs/privacy-notice.md`:
+```json
+{ "version": 1, "short_text": "**Before you start hunting** …", "full_text": "### Who processes your data …" }
+```
+Both texts are Markdown. Show `short_text` with a "Read the full text" link (`full_text`) and an "I agree" button
+before registration; send `version` back.
+
 ### `POST /players`
-Create a player (registration = choosing a name).
+Create a player (registration = choosing a name, after agreeing to the privacy notice).
 
 Request (JSON):
 ```json
-{ "display_name": "Olly" }
+{ "display_name": "Olly", "birth_year": 2004, "consent_version": 1 }
 ```
+- `display_name`: 1–40 characters, spaces around it are trimmed.
+- `birth_year`: optional, 1900 … current year (`422` otherwise). Only the year is stored, never shown to anyone else.
+- `consent_version`: the `version` from `GET /privacy-notice`. Missing or outdated → `409 {"detail": "Accept the
+  current privacy notice first (version 1, see GET /privacy-notice)"}` and **no account is created**.
+  (While an old game build is still in use, `REQUIRE_CONSENT_ON_REGISTER=false` on the server lets registration
+  through without it; such players get `consent_required: true`.)
+
 Response `200`: the player profile (same shape as `GET /players/{player_id}`). The client stores `id` and sends it
 with every later request.
+
+### `PATCH /players/{player_id}`
+Change the nickname and/or year of birth. Send only what changes:
+```json
+{ "display_name": "Olly K" }        { "birth_year": 2004 }        { "birth_year": null }
+```
+`birth_year: null` clears it. Response `200`: the profile. `422` for an empty name or impossible year, `404` unknown player.
+
+### `POST /players/{player_id}/consent`
+The player agreed to the current privacy notice (accounts created before consent existed, or after the notice got a
+new version). Request `{ "version": 1 }`; wrong version → `409`. Response `200`: the profile.
 
 ### `GET /players/{player_id}`
 Player profile: coins, XP, rank, XP booster and daily streak. Use it to refresh the profile screen and the booster timer.
@@ -73,7 +99,8 @@ Response `200`:
   "currency_balance": 50, "level": 1,
   "xp": 650, "rank": "rank_2", "xp_to_next_rank": 850,
   "booster": { "active": true, "multiplier": 2, "expires_at": "2026-11-26T12:00:00Z", "seconds_left": 41230 },
-  "current_streak": 6, "streak_freeze_count": 1, "streak_done_today": false
+  "current_streak": 6, "streak_freeze_count": 1, "streak_done_today": false,
+  "birth_year": 2004, "consent_version": 1, "consent_required": false
 }
 ```
 - `xp_to_next_rank` is `null` at the top rank.
@@ -82,6 +109,9 @@ Response `200`:
 - `current_streak` is the streak as it stands now: `0` if it has already burned out (more missed days than freezes),
   even before the next catch. `streak_done_today` is `true` once the player has submitted a photo today (Almaty day):
   show the flame lit; `false`: today's catch is still needed. See "Daily streak".
+- `birth_year` is `null` until the player gives it: ask for it once (then `PATCH`).
+- `consent_required: true` means the player has not agreed to the current privacy notice (old account, or the
+  notice changed): show it and call `POST /players/{id}/consent` before letting them play.
 - `404 {"detail": "Player not found"}`, `422` for a malformed id.
 
 ### `POST /players/{player_id}/boosters/xp`
@@ -417,7 +447,7 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
 
 | Table | Key columns |
 |---|---|
-| `players` | `id`, `display_name`, `currency_balance`, `level` (legacy), `xp`, `xp_booster_multiplier`, `xp_booster_expires_at`, `current_streak`, `last_active_date` (Almaty date), `streak_freeze_count`, `created_at` |
+| `players` | `id`, `display_name`, `birth_year`, `consent_version`, `consent_at`, `currency_balance`, `level` (legacy), `xp`, `xp_booster_multiplier`, `xp_booster_expires_at`, `current_streak`, `last_active_date` (Almaty date), `streak_freeze_count`, `created_at` |
 | `cards` | `id`, `lat`, `lng`, `location` (PostGIS point, computed), `rarity`, `base_reward`, `bonus_reward`, `status` (`active`/`claimed`/`submitted`/`inactive`), `claimed_by_player_id`, `claimed_at`, `spot_id`, `respawn_at`, `meme_id` |
 | `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `handoff_at`, `photo_deleted_at`, `flags` (JSON warnings), `created_at` |
 | `zones` | `id`, `name`, `kind`, `area` (PostGIS geometry), `is_active`, `created_at` |
@@ -517,6 +547,7 @@ app/
   photos.py          hunt photos: clean JPEG on upload, safe file deletion
   retention.py       photo retention rules and the hourly deletion job
   photo_flags.py     warning flags for staff: faces, number plates, near a restricted zone
+  privacy.py         privacy notice text/version for the consent screen (from docs/privacy-notice.md)
   memes.py           meme picture conversion to WebP, picking a meme for a new card
   timeutil.py        UTC storage / Almaty display helpers
 alembic/             database migrations

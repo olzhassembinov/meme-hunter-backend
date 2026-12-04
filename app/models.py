@@ -27,6 +27,11 @@ class Player(Base):
     current_streak: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
     last_active_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     streak_freeze_count: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    # Only the year, never the full date (data minimisation); null = not given yet. Never shown to others.
+    birth_year: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Proof of consent (app/privacy.py): which privacy notice version the player agreed to, and when (UTC)
+    consent_version: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    consent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 '''This is deliberately missing a doskaz_user_id column from our earlier schema sketch. 
 Since every submission goes out under the one shared doskaz account for now, there's no per-player 

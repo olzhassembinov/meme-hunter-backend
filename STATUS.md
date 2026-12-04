@@ -1,7 +1,7 @@
 # Status — Backend
 
 Last updated: 2026-12-04
-Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `c4535b9` (deployed 2026-12-04) as the systemd service `memehunter`
+Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `b540915` (deployed 2026-12-04) as the systemd service `memehunter`
 
 ## Implemented and working
 
@@ -15,7 +15,7 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `c4535
 - Zones (PostGIS): `play_area` (cards only inside it, currently the KBTU campus) and `restricted`/`dangerous` (no cards inside); enforced in nearby, claim and admin card creation
 - Admin API (admin login on the staff site or `X-Admin-Key`): create/list/deactivate zones, create cards, spots
 - Staff web pages (`/staff`): login (admin and volunteer roles), review queue, review screen with photo, map, distance and 6-group accessibility form, accept/reject with reason
-- Photo warning flags for staff (deployed 2026-12-04, v1): faces, number plates, near a restricted zone; yellow box on the review page, ⚠ chip in the queue (migration 0011)
+- Photo warning flags for staff (deployed 2026-12-04, v2: YOLOv9-tiny plate detector, thresholds in `.env`); faces, number plates, near a restricted zone; yellow box on the review page, ⚠ chip in the queue (migration 0011)
 - Photo data protection (deployed 2026-12-04): photos re-saved without metadata on upload; automatic deletion 14 d after rejection, 30 d after sending to doskaz, 90 d after acceptance (migration 0010); player-facing text `docs/privacy-notice.md`
 - Staff pages meet WCAG 2.2 AA (deployed 2026-12-04): axe-core 0 violations, Game map usable by keyboard
 - Staff site security (deployed 2026-12-04): login rate limit (5 failures / 15 min), CSRF tokens, security headers with CSP, `staff_actions` audit log with the real client IP, `/docs` off on the server, staff passwords at least 12 characters
@@ -31,12 +31,13 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `c4535
 
 ## In progress
 
-- Branch `feature/photo-flags-v2` (tested locally, not deployed): number plates now found by a YOLOv9-tiny plate
-  detector (`open-image-models`, needs `onnxruntime`) instead of the OpenCV Haar cascade, which missed plates in
-  parking photos and flagged a shop sign; face threshold lowered from 0.8 to 0.6; both thresholds in `.env`;
-  `check_photos --explain` prints raw scores; second model file in `storage/models/`
-- Next: deploy photo-flags-v2, tune thresholds on real photos, then `birth_year`, multi-photo submissions,
-  the priority formula and hunting areas
+- Branch `feature/birth-year` (tested locally, not deployed): `players.birth_year` (optional, 1900…this year, never
+  shown to others), proof of consent (`consent_version`, `consent_at`; migration 0012); `GET /privacy-notice`
+  serves `docs/privacy-notice.md`; registration requires the current `consent_version` (409 otherwise, switch
+  `REQUIRE_CONSENT_ON_REGISTER`); new `PATCH /players/{id}` (nickname, birth year) and `POST /players/{id}/consent`;
+  profile has `birth_year`, `consent_version`, `consent_required`
+- Next: deploy birth-year (with `REQUIRE_CONSENT_ON_REGISTER=false` until the game build sends consent), then
+  multi-photo submissions, the priority formula and hunting areas
 
 ## Known gaps / not implemented yet
 
@@ -51,19 +52,20 @@ Deployed: **yes**, production `https://api.zyangame.online` runs `dev` at `c4535
 - No stats page; no automatic doskaz review-status feedback
 - Doskaz token is copied by hand and expires
 - **Data is stored in France (Kamatera EU-FR)**: Kazakhstan's personal data law requires storage inside Kazakhstan; acceptable for the diploma beta, a Kazakhstan host is needed for a real launch
-- Player age is not collected yet (planned: `birth_year`, decision on minors after reading the law)
+- No age rule for minors: only the year of birth is stored; age limits are left to the app store ratings
 - No way for a player to delete their own account (needs player authentication first); deletion requests are handled by hand
 - Staff CSS/JS have no cache-busting: after a deploy, browsers may show the old style until a hard reload
 - iOS: backend-side nothing blocks it (HTTPS meets App Transport Security)
 
 ## Recent changes
 
-1. `c4535b9` Photo warning flags for staff (faces, plates, restricted zones), deployed
-2. `ec4cbec` Accessibility fixes (WCAG 2.2 AA) for the staff pages, deployed
-3. `da512d4` Photo metadata stripping, photo retention, privacy notice, deployed
-4. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
-5. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
-6. `2f13ba8` Daily streak and streak freeze
-7. `f0ae866` Spots, 30-minute claim timeout and card respawn
-8. `b5ad768` XP, ranks, XP booster, leaderboard and collection
-9. `8d2c98d` README rewritten as API/ops reference; STATUS.md added
+1. `b540915` Neural number-plate detector, tunable flag thresholds, deployed
+2. `c4535b9` Photo warning flags for staff (faces, plates, restricted zones), deployed
+3. `ec4cbec` Accessibility fixes (WCAG 2.2 AA) for the staff pages, deployed
+4. `da512d4` Photo metadata stripping, photo retention, privacy notice, deployed
+5. `4c5cab5` Staff security, Game section and meme library merged into `dev` and deployed (2026-12-04)
+6. `e6a547b` Progression, spawning and streak merged into `dev` and deployed; app runs as a systemd service
+7. `2f13ba8` Daily streak and streak freeze
+8. `f0ae866` Spots, 30-minute claim timeout and card respawn
+9. `b5ad768` XP, ranks, XP booster, leaderboard and collection
+10. `8d2c98d` README rewritten as API/ops reference; STATUS.md added

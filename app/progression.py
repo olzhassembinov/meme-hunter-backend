@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from .models import Card, Player
 from .streak import streak_state
 from .timeutil import local_today
+from .privacy import current_version as current_privacy_version
 
 XP_PER_COIN = 5  # a card's XP = its coin reward x 5 (common 10 coins -> 50 XP)
 
@@ -68,4 +69,8 @@ def profile(player: Player, now: datetime) -> dict:
         "xp_to_next_rank": to_next,
         "booster": booster_state(player, now),
         **streak_state(player, local_today(now)),
+        "birth_year": player.birth_year,
+        "consent_version": player.consent_version,
+        # true: show the privacy notice (GET /privacy-notice) and send POST /players/{id}/consent before playing
+        "consent_required": player.consent_version != current_privacy_version(),
     }

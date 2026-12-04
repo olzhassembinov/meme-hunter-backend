@@ -1,6 +1,8 @@
 # Meme Hunter — What data we store
 
 Text for the consent screen in the game and for the store listing. Written for players, in plain English.
+The backend serves this file at `GET /privacy-notice` (short and full text, and the version from the last line);
+change the version number at the bottom whenever the meaning changes, so players are asked to agree again.
 Items marked **[TO FILL]** must be completed before a public release.
 
 Based on the Law of the Republic of Kazakhstan No. 94-V "On personal data and their protection"
@@ -13,7 +15,8 @@ Based on the Law of the Republic of Kazakhstan No. 94-V "On personal data and th
 > **Before you start hunting**
 >
 > Meme Hunter helps map how accessible the city is for people with disabilities. To play, we store:
-> your nickname, your game progress, and the photos you send together with the place where you took them.
+> your nickname, your year of birth, your game progress, and the photos you send together with the place
+> where you took them.
 >
 > - Photos are checked by our volunteers. Useful ones are sent to **doskaz.kz**, the public accessibility map of
 >   Kazakhstan, where the photo and the place may be shown publicly.
@@ -41,6 +44,8 @@ Contact: **[TO FILL: e-mail]**.
 | Data | Why | How long |
 |---|---|---|
 | Random player ID and the nickname you choose | to keep your account and show you on the leaderboard | until you ask us to delete it |
+| Year of birth (not the full date) | age statistics for the research and age limits of the app stores; never shown to other players or to volunteers | until you ask us to delete it |
+| Which version of this text you agreed to, and when | proof of your consent (art. 8 of Law No. 94-V) | as long as your account exists |
 | Game progress: coins, XP, rank, streak, boosters, collected cards | to run the game | until you ask us to delete it |
 | Your location while the game is open | to show cards near you | **not stored** — used only for that request |
 | Place where you sent a photo (latitude, longitude) and the time | to check the photo shows the right object and to add the object to the accessibility map | kept with the submission record |
