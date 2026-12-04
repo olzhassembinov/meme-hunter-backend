@@ -7,6 +7,7 @@ from pathlib import Path
 from .images import load_upright
 
 PHOTO_DIR = Path("storage/photos")
+MAX_PHOTOS = 3                      # photos per submission (hunt)
 MAX_PHOTO_BYTES = 10 * 1024 * 1024  # same limit as nginx (client_max_body_size 10m)
 MAX_PHOTO_SIDE = 4096               # keeps full phone quality for doskaz, only caps huge panoramas
 JPEG_QUALITY = 90
@@ -44,3 +45,9 @@ def delete_photo_file(photo_path: str) -> bool:
         return False
     path.unlink()
     return True
+
+
+def photo_paths(sub) -> list[str]:
+    """Stored photo files of a submission, in order (deleted ones are skipped). Needs sub.photos loaded,
+    which the Submission model does automatically (lazy="selectin")."""
+    return [p.path for p in sub.photos if p.path]

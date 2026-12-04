@@ -208,7 +208,7 @@ Response `200`:
   submission gets `400 "Card must be claimed by this player first"`.
 
 ### `POST /submissions`
-Send the photo of a claimed card.
+Send the photos (1–3) of a claimed card.
 
 Request (multipart form-data):
 
@@ -217,7 +217,8 @@ Request (multipart form-data):
 | `player_id` | text | must be the player who claimed the card |
 | `card_id` | text | |
 | `lat`, `lng` | text (float) | where the player stood |
-| `photo` | file | one JPEG, PNG or WebP, max 10 MB (nginx limit) |
+| `photos` | file, 1–3 times | the photos of the object, in order; JPEG, PNG or WebP, max 10 MB each, 30 MB per request (nginx) |
+| `photo` | file | older builds: a single photo (still accepted; counts as one of the 1–3) |
 
 Response `200`:
 ```json
@@ -228,8 +229,10 @@ Response `200`:
 - `xp` = XP credited for this catch (card coins × 5, × booster multiplier if one is active).
 - `streak` = the daily streak after this catch (the first catch of a day raises it; later catches that day leave it).
 - `400 {"detail": "Card must be claimed by this player first"}`.
-- `400 {"detail": "Photo rejected: …"}` if the file is empty, over 10 MB or not a picture. The card stays claimed, so the client can retry.
-- The photo is re-saved as JPEG (quality 90, longest side at most 4096 px, turned upright) **without any metadata**:
+- `400 {"detail": "Send between 1 and 3 photos"}`.
+- `400 {"detail": "Photo 2 rejected: …"}` if a file is empty, over 10 MB or not a picture. Nothing is stored and the
+  card stays claimed, so the client can retry.
+- Each photo is re-saved as JPEG (quality 90, longest side at most 4096 px, turned upright) **without any metadata**:
   no GPS tag, phone model or capture time is stored. See "Photo privacy and retention".
 - The card becomes `submitted` and disappears from the map. If it belongs to a spot, a **new card appears at the
   same place one hour later** (see "Spots and respawn").
@@ -403,7 +406,7 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
   | accepted, not sent | 90 days after acceptance | `PHOTO_RETENTION_ACCEPTED_DAYS` |
   | pending | never, until reviewed | |
 
-  Only the file goes: `photo_path` becomes empty and `photo_deleted_at` is set; the submission row (place, status,
+  Only the files go (all photos of the submission): `path`/`photo_path` become empty and `photo_deleted_at` is set; the submission row (place, status,
   reviewer, reward) stays. The job runs at startup and then every hour; `PHOTO_RETENTION_ENABLED=false` stops it.
   Staff pages show "Photo deleted on …" and hide "Send to doskaz" for such submissions.
 - **Scripts** (from the backend folder):
@@ -419,7 +422,8 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
   | number plates | YOLOv9-tiny plate detector (`open-image-models`, MIT, ONNX Runtime) on the whole photo and four overlapping quarters, so small plates in parking photos are found | `PLATE_FLAG_MIN_SCORE` (0.4) |
   | near restricted zone | PostGIS `ST_DWithin` to active `restricted` zones | `RESTRICTED_FLAG_RADIUS_M` (300 m) |
 
-  Result in `submissions.flags` (JSON, null = not checked yet). Photos are scaled to 1280 px for the check (about
+  Every photo of a submission is checked; the staff box says which one ("photo 2: 1 face(s)").
+  Result in `submissions.flags` (JSON, null = not checked yet; totals plus a `photos` list per photo). Photos are scaled to 1280 px for the check (about
   0.5–1 s each on one core, after the player's response). Missed photos are picked up by the hourly job (50 at a time);
   `PHOTO_FLAGS_ENABLED=false` turns the checks off. The two model files are not in git: download them once into
   `storage/models/`:
@@ -449,7 +453,8 @@ To re-run: start the app locally, then run axe-core in a browser (e.g. the axe D
 |---|---|
 | `players` | `id`, `display_name`, `birth_year`, `consent_version`, `consent_at`, `currency_balance`, `level` (legacy), `xp`, `xp_booster_multiplier`, `xp_booster_expires_at`, `current_streak`, `last_active_date` (Almaty date), `streak_freeze_count`, `created_at` |
 | `cards` | `id`, `lat`, `lng`, `location` (PostGIS point, computed), `rarity`, `base_reward`, `bonus_reward`, `status` (`active`/`claimed`/`submitted`/`inactive`), `claimed_by_player_id`, `claimed_at`, `spot_id`, `respawn_at`, `meme_id` |
-| `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path`, `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `handoff_at`, `photo_deleted_at`, `flags` (JSON warnings), `created_at` |
+| `submission_photos` | `id`, `submission_id`, `position` (1–3), `path` (null after retention deleted it) |
+| `submissions` | `id`, `player_id`, `card_id`, `lat`, `lng`, `photo_path` (copy of photo 1, legacy), `handoff_status` (`held`/`sent`/`failed`), `review_status` (`pending`/`accepted`/`rejected`), `reviewer_id`, `reviewed_at`, `reject_reason`, `accessibility` (JSON), `xp_awarded`, `handoff_at`, `photo_deleted_at`, `flags` (JSON warnings), `created_at` |
 | `zones` | `id`, `name`, `kind`, `area` (PostGIS geometry), `is_active`, `created_at` |
 | `spots` | `id`, `name`, `lat`, `lng`, `location` (computed), `is_active`, `created_at` |
 | `memes` | `id`, `name`, `rarity`, `source` (where the picture is from / rights holder), `image_path`, `is_active`, `created_at`, `updated_at` |
@@ -511,6 +516,9 @@ uv run alembic upgrade head
 systemctl restart memehunter
 curl -s https://api.zyangame.online/health
 ```
+
+nginx (`/etc/nginx/conf.d/api.conf`) allows requests up to `client_max_body_size 30m` (three phone photos);
+after changing it run `nginx -t && systemctl reload nginx`.
 
 Useful commands:
 

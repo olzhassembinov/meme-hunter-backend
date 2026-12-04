@@ -164,3 +164,10 @@ textarea[name="corners"] { font-family: ui-monospace, SFMono-Regular, Menlo, mon
 .flag-warning p { margin: 0; }
 .flag-chip { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 6px; font-size: 13px;
              background: var(--warn-bg); border: 1px solid var(--warn-border); color: var(--warn-text); }
+
+/* Several photos per submission */
+.thumb-wrap { position: relative; flex: none; display: inline-block; }
+.thumb-more { position: absolute; right: 4px; bottom: 4px; padding: 0 6px; border-radius: 6px; font-size: 12px;
+              font-weight: 600; background: rgba(0, 0, 0, .72); color: #fff; }
+.shot { margin: 0; }
+.shot figcaption { margin-top: 4px; }
